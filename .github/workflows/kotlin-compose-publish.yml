@@ -58,6 +58,9 @@ jobs:
       - name: Build kotlin-server
         run: ./gradlew :kotlin-server:build
 
+      - name: Build the browser app host bundle
+        run: ./gradlew :kotlin-compose-host:wasmJsBrowserDistribution
+
       - name: Publish all artifacts to local file repo
         run: >
           ./gradlew
@@ -101,6 +104,16 @@ jobs:
             echo "staged: $m $VERSION"
           done
 
+      - name: Stage the app host bundle beside the Maven repo
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          HOST="build/maven-repo/host/$VERSION"
+          mkdir -p "$HOST"
+          cp -r packages/kotlin-compose-host/build/dist/wasmJs/productionExecutable/. "$HOST/"
+          test -f "$HOST/index.html" && test -f "$HOST/app.js" || { echo "::error::host bundle $VERSION lacks index.html or app.js"; exit 1; }
+          ls "$HOST"/*.wasm > /dev/null || { echo "::error::host bundle $VERSION holds no .wasm"; exit 1; }
+
       - name: Deploy Maven repo to gh-pages
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
@@ -124,6 +137,15 @@ jobs:
               CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$URL" || echo 000)
               [ "$CODE" = "200" ] && { echo "ok: $m $VERSION"; break; }
               [ "$attempt" = "10" ] && { echo "::error::$m $VERSION not fetchable after 10 tries (last $CODE) $URL"; exit 1; }
+              sleep 20
+            done
+          done
+          HOST_URL="https://jjrasche.github.io/factoredui/host/$VERSION"
+          for f in index.html app.js; do
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$HOST_URL/$f" || echo 000)
+              [ "$CODE" = "200" ] && { echo "ok: host $VERSION $f"; break; }
+              [ "$attempt" = "10" ] && { echo "::error::host $VERSION $f not fetchable after 10 tries (last $CODE)"; exit 1; }
               sleep 20
             done
           done

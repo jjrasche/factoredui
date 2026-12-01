@@ -438,7 +438,7 @@ A `stat` is a card for one figure: a label, a big monospaced number, a unit and 
 
 ## Serving an app in a browser (app host)
 
-`:kotlin-compose-host:wasmJsBrowserDistribution` builds one static bundle (`index.html`, `app.js`, its `.wasm` files) under `packages/kotlin-compose-host/build/dist/wasmJs/productionExecutable`. Any app runs in the same bundle. The app serves two endpoints and the bundle compiles in nothing about it.
+`:kotlin-compose-host:wasmJsBrowserDistribution` builds one static bundle (`index.html`, `app.js`, its `.wasm` files) under `packages/kotlin-compose-host/build/dist/wasmJs/productionExecutable`. Any app runs in the same bundle. The app serves two endpoints and the bundle compiles in nothing about it. Each release publishes the bundle at `https://jjrasche.github.io/factoredui/host/<version>/` (`index.html`, `app.js`, its `.wasm` files), so a tenant downloads a released bundle instead of building one.
 
 - On load the page GETs `<base>/spec` and draws it. A spec that cannot be fetched or read is drawn as one line saying why.
 - Every action except the built-ins (`set_binding`, `animate_binding`) is POSTed to `<base>/action` as `{ "action": name, "params": {...} }`. The answer is read as in the playground: `{ "set": { "path": value, ... } }` writes those bindings, and a refusal or unreachable server is written to `renderer.error`.
