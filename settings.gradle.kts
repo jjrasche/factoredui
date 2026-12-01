@@ -15,7 +15,8 @@ dependencyResolutionManagement {
     }
 }
 
-include(":measure-minimal", ":kotlin-compose-schema", ":kotlin-compose-capture", ":kotlin-engine", ":kotlin-compose", ":kotlin-server", ":kotlin-application", ":kotlin-compose-playground")
+include(":measure-minimal", ":kotlin-compose-schema", ":kotlin-compose-capture", ":kotlin-engine", ":kotlin-compose", ":kotlin-server", ":kotlin-application", ":kotlin-compose-playground", ":kotlin-compose-host")
+project(":kotlin-compose-host").projectDir = file("packages/kotlin-compose-host")
 project(":kotlin-compose-schema").projectDir = file("packages/kotlin-compose-schema")
 project(":kotlin-compose-capture").projectDir = file("packages/kotlin-compose-capture")
 project(":kotlin-engine").projectDir = file("packages/kotlin-engine")

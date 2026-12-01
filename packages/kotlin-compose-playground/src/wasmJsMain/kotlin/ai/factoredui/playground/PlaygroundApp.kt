@@ -15,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import ai.factoredui.compose.host.BrowserShareHost
+import ai.factoredui.compose.host.browserTheme
 import ai.factoredui.compose.net.startSseSubscription
 import ai.factoredui.compose.observability.LoggingObservability
 import ai.factoredui.compose.observability.NoOpObservability
@@ -28,14 +30,14 @@ import kotlinx.serialization.json.Json
 fun PlaygroundApp() {
     val context = remember {
         val answered = arrayOfNulls<RenderContext>(1)
-        val host = hostTheme()
+        val host = browserTheme()
         RenderContext(
             actions = playgroundActions(actionUrlParam()) { answer -> answered[0]?.applyActionAnswer(answer) },
             observability = if (debugParam()) LoggingObservability() else NoOpObservability,
             theme = host.theme,
             themes = host.themes,
             initialData = mapOf("theme" to mapOf("notices" to host.notices)),
-        ).also { answered[0] = it; it.shareHost = WasmShareHost }
+        ).also { answered[0] = it; it.shareHost = BrowserShareHost }
     }
     InstallFactoredUiBridge(context)
     val specFlow = remember { MutableStateFlow(placeholderSpec("Loading spec…")) }

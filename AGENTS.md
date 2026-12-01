@@ -418,7 +418,7 @@ A spec's `share` list names bindings the page keeps in its address and in browse
 - A `number` or `numbers` entry may carry `step`, `min` and `max`: each value snaps to the nearest multiple of `step` (halves go up), then is clamped into `min` to `max`. A value that had to be clamped is kept at the limit with a notice in `renderer.error`, never an error; snapping alone gives no notice. For example a cutoff that snaps to 5 and stays within 0 to 100 is `"step": 5, "min": 0, "max": 100`, and a weight of whole numbers from -10 to 10 is `"step": 1, "min": -10, "max": 10`; these are spec values, the renderer names neither.
 - On load a value in the address wins, else a stored value fills in, else the spec's own `state` stands. A malformed value (a list id with a space or a comma gap, a number that is not one, a bool that is not 1 or 0) is ignored with a notice in `renderer.error`, and the next source is tried. An address parameter the spec does not name is ignored and left in the address.
 - While the page runs a change is written back after the binding has rested a quarter of a second, with `replaceState` so Back does not step through states, and only when the text differs from the last write. Other parameters in the address stay. Storage that is blocked or refuses a write gives one notice and the page keeps drawing.
-- The host supplies the address and storage as a `ShareHost` on the `RenderContext`; the browser playground ships one, other hosts leave it empty and the list does nothing.
+- The host supplies the address and storage as a `ShareHost` on the `RenderContext`; the browser app host and the playground ship one (`BrowserShareHost`), other hosts leave it empty and the list does nothing.
 - A selection link: share the geomap's `selected` binding as a `list` and its viewport as `numbers`. Two other uses: a job board's filter (`ui.f.field`, `ui.f.in`) so a filtered view can be sent to someone; a floor plan's zoom and pan so a drawing opens where the reader left it.
 
 A `row` may take `data` and an `itemTemplate` as a `list` does: it draws the template once per row, side by side, with the row bound as `{row.x}` and `{item.x}`. A template's `flex` may be a binding (`"flex": "{item.share}"`), so a proportional bar is a row of cells whose widths come from the data, and `background` may be too (`"{item.color}"`). With `scroll_to` bound to a number the row does not draw all its rows at once: it is one line that does not scroll by hand and brings the row at that number into view, so a chosen chip stays on screen (static `children` are not drawn then).
@@ -434,6 +434,15 @@ A `stat` is a card for one figure: a label, a big monospaced number, a unit and 
 - `status`: `pass`, `warn` or `fail` draws a bar in the status colour down the card's left edge and says the word under the figure ("Pass", "Warn", "Fail"), so colour is never the only signal. `status_text` words it differently ("Fits"). Any other status is named in a notice and the card is drawn without one.
 - `fraction`: a number from 0 up (a value over its limit, 0.71 for 71%). Draws a bar under the figure, full at 1.0; past 1.0 it is full and in the fail colour. A negative one is ignored. It is how a check against a limit is drawn.
 - It reads back in `/tree` as one line of `text` (`label value unit`), `props.status_shown`, `props.fraction_shown` and its `notices`.
+
+## Serving an app in a browser (app host)
+
+`:kotlin-compose-host:wasmJsBrowserDistribution` builds one static bundle (`index.html`, `app.js`, its `.wasm` files) under `packages/kotlin-compose-host/build/dist/wasmJs/productionExecutable`. Any app runs in the same bundle. The app serves two endpoints and the bundle compiles in nothing about it.
+
+- On load the page GETs `<base>/spec` and draws it. A spec that cannot be fetched or read is drawn as one line saying why.
+- Every action except the built-ins (`set_binding`, `animate_binding`) is POSTed to `<base>/action` as `{ "action": name, "params": {...} }`. The answer is read as in the playground: `{ "set": { "path": value, ... } }` writes those bindings, and a refusal or unreachable server is written to `renderer.error`.
+- `<base>` comes from `?base=`, else `<meta name="factoredui-base" content="...">` in `index.html`, else the page's own folder. With none, a page served at `https://app.example/` reads `https://app.example/spec`, so a reverse proxy that sends `/spec` and `/action` to the app's server and everything else to the bundle needs no setting at all.
+- The spec's `share` list is kept in the address and `localStorage`; the theme follows `?theme=`, `?tokens=` and `localStorage["factoredui.theme"]` as below. The page's data arrives in the spec's `state` or in action answers.
 
 ## Page script (playground host)
 
