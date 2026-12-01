@@ -14,6 +14,8 @@ import ai.factoredui.compose.plan.PlanStyle
 import ai.factoredui.compose.schema.SpecNode
 import ai.factoredui.compose.schema.bindingPath
 import ai.factoredui.compose.volume.VolumeBox
+import ai.factoredui.compose.volume.FaceShadow
+import ai.factoredui.compose.volume.shadowsOnFaces
 import ai.factoredui.compose.volume.VolumeField
 import ai.factoredui.compose.volume.VolumeLegendEntry
 import ai.factoredui.compose.volume.readVolumeField
@@ -31,6 +33,7 @@ import ai.factoredui.compose.volume.sideNormal
 import ai.factoredui.compose.volume.sunShade
 import ai.factoredui.compose.volume.paintOnTop
 import ai.factoredui.compose.volume.readSun
+import ai.factoredui.compose.volume.readScene
 import ai.factoredui.compose.volume.readVolume
 import ai.factoredui.compose.volume.volumeSpan
 import androidx.compose.foundation.Canvas
@@ -50,6 +53,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.Layout
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -65,6 +70,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -84,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -98,6 +105,7 @@ private const val FIT_FILL = 0.98f
 private val OVERVIEW_FOV = (PI / 3).toFloat()
 private val CLOSE_FOV = (PI / 6).toFloat()
 private const val FIT_PASSES = 6
+private const val MAX_FOV_DEG = 120.0
 private val FIT_PITCHES_DEG = listOf(10, 15, 20, 25, 30, 40, 50)
 private const val MIN_FIT_SCALE = 0.05f
 private const val SMALLEST_VIEW_DISTANCE = 0.02f
@@ -105,6 +113,8 @@ private const val NEAREST_SEEN = 0.01f
 private const val RESET_ROW_DP = 24f
 private const val MM_PER_UNIT = 1000f
 private const val GROUND_MARGIN = 0.15f
+private const val COMPASS_TAIL_FRACTION = 0.1f
+private const val COMPASS_HEAD_FRACTION = 0.75f
 private const val HATCH_GAP_DP = 6f
 private const val OUTLINE_DP = 1.2f
 private const val LIT_OUTLINE_DP = 0.8f
@@ -119,7 +129,33 @@ private const val LIT_WHITE_MIX = 0.35f
 private const val EDGE_DARKEN = 0.55f
 private const val SHADOW_LAYERS = 4
 private const val SHADOW_SPREAD = 0.04f
-private const val SHADOW_ALPHA = 0.07f
+private const val GROUND_SHADOW_OPACITY = 0.25f
+private const val FACE_SHADOW_OPACITY = 0.32f
+private const val OPAQUE_STRENGTH = 0.999f
+
+/** How dark a full shadow is drawn, from the spec's shadow_opacity (on boxes' faces) and ground_shadow_opacity. */
+private data class ShadowOpacity(val onFaces: Float, val onGround: Float) {
+    val perGroundLayer: Float get() = 1f - (1f - onGround).pow(1f / SHADOW_LAYERS)
+}
+
+private const val LABEL_GROUND_ALPHA = 0.85f
+private const val LABEL_LIFT_DP = 6
+
+/** A label sitting just above the point it names, slid sideways and down as needed to stay whole inside the drawing. */
+@Composable
+private fun LabelAbovePoint(at: Offset, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = Modifier.fillMaxSize()) { measurables, constraints ->
+        val placeable = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val left = (at.x - placeable.width / 2f).coerceIn(0f, (constraints.maxWidth - placeable.width).coerceAtLeast(0).toFloat())
+        val top = (at.y - placeable.height - LABEL_LIFT_DP.dp.toPx()).coerceIn(0f, (constraints.maxHeight - placeable.height).coerceAtLeast(0).toFloat())
+        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(left.toInt(), top.toInt()) }
+    }
+}
+
+private fun shadowOpacityOf(props: Map<String, Any?>): ShadowOpacity = ShadowOpacity(
+    onFaces = (props["shadow_opacity"] as? Number)?.toFloat()?.coerceIn(0f, 1f) ?: FACE_SHADOW_OPACITY,
+    onGround = (props["ground_shadow_opacity"] as? Number)?.toFloat()?.coerceIn(0f, 1f) ?: GROUND_SHADOW_OPACITY,
+)
 private const val DASH_DP = 5f
 private const val LEGEND_SWATCH_DP = 14f
 private const val WHITE_MIX = 0.6f
@@ -141,13 +177,20 @@ private fun frameCamera(camera: Camera, span: VolumeSpanMm) {
     camera.setOrbit(FRAMING_YAW, FRAMING_PITCH, radius / sin(camera.fovYRadians / 2) * FRAMING_SLACK)
 }
 
-private fun frameSideCamera(camera: Camera, span: VolumeSpanMm, aspect: Float) {
-    val widthMetres = (span.east - span.west).toFloat() / MM_PER_UNIT
+private val SIDE_VIEW_YAW_DEGREES = mapOf("south" to 0, "east" to 90, "north" to 180, "west" to 270)
+
+/** Frames an orthographic elevation seen from the [view] side (south, east, north or west; south when absent or unknown), sized to the span that side faces. */
+private fun frameSideCamera(camera: Camera, span: VolumeSpanMm, aspect: Float, view: String?) {
+    val eastWestMetres = (span.east - span.west).toFloat() / MM_PER_UNIT
     val heightMetres = (span.ceiling - span.floor).toFloat() / MM_PER_UNIT
-    val depthMetres = (span.north - span.south).toFloat() / MM_PER_UNIT
+    val northSouthMetres = (span.north - span.south).toFloat() / MM_PER_UNIT
+    val yawDegrees = SIDE_VIEW_YAW_DEGREES[view] ?: 0
+    val isAlongX = yawDegrees % 180 == 0
+    val facedMetres = if (isAlongX) eastWestMetres else northSouthMetres * (1 + 2 * GROUND_MARGIN)
+    val behindMetres = if (isAlongX) northSouthMetres else eastWestMetres
     camera.target = worldOf((span.west + span.east) / 2, (span.south + span.north) / 2, (span.floor + span.ceiling) / 2)
-    camera.setOrbit(0f, 0f, depthMetres / 2 + SIDE_STANDOFF_METRES)
-    camera.orthoHalfHeight = max(heightMetres / 2, widthMetres / 2 / aspect) * SIDE_MARGIN
+    camera.setOrbit(radiansOf(yawDegrees), 0f, behindMetres / 2 + SIDE_STANDOFF_METRES)
+    camera.orthoHalfHeight = max(heightMetres / 2, facedMetres / 2 / aspect) * SIDE_MARGIN
 }
 
 private fun radiansOf(degrees: Int): Float = (degrees * PI / 180).toFloat()
@@ -179,10 +222,10 @@ private fun settleView(camera: Camera, span: VolumeSpanMm, widthPx: Float, heigh
 }
 
 /** Frames [span] as [frameCamera] does, then looks at it through a narrower lens from whichever of [FIT_PITCHES_DEG] lets it fill the drawing most, so a wide short drawing is given a low view and a tall one a high view. */
-private fun fitCamera(camera: Camera, span: VolumeSpanMm, widthPx: Float, heightPx: Float) {
+private fun fitCamera(camera: Camera, span: VolumeSpanMm, widthPx: Float, heightPx: Float, lens: Float) {
     frameCamera(camera, span)
     if (widthPx <= 0f || heightPx <= 0f) return
-    camera.fovYRadians = CLOSE_FOV
+    camera.fovYRadians = lens
     val framedTarget = camera.target
     val framedDistance = camera.distance
     fun lookFrom(degrees: Int): Boolean {
@@ -194,7 +237,9 @@ private fun fitCamera(camera: Camera, span: VolumeSpanMm, widthPx: Float, height
     if (best == null) frameCamera(camera, span) else lookFrom(best)
 }
 
-private data class ProjectedFace(val corners: List<Offset>, val shade: Float)
+private data class ProjectedShadow(val corners: List<Offset>, val strength: Float)
+
+private data class ProjectedFace(val corners: List<Offset>, val shade: Float, val shadows: List<ProjectedShadow> = emptyList())
 
 private data class ProjectedBox(val box: VolumeBox, val faces: List<ProjectedFace>, val left: Float, val top: Float, val right: Float, val bottom: Float)
 
@@ -202,7 +247,7 @@ private class ProjectedLine(val from: Offset, val to: Offset, val style: String?
 
 private class ProjectedLabel(val at: Offset, val text: String, val style: String?)
 
-private class ProjectedScene(val ground: List<Offset>?, val boxes: List<ProjectedBox>, val north: Offset?, val lines: List<ProjectedLine>, val labels: List<ProjectedLabel>, val shadows: List<List<Offset>>)
+private class ProjectedScene(val ground: List<Offset>?, val boxes: List<ProjectedBox>, val north: Offset?, val northTail: Offset?, val lines: List<ProjectedLine>, val labels: List<ProjectedLabel>, val shadows: List<ProjectedShadow>)
 
 private fun faceShades(ground: List<Pair<Double, Double>>, sun: Direction?): List<Float> =
     if (sun == null) listOf(1f) + SIDE_SHADES.toList()
@@ -211,7 +256,13 @@ private fun faceShades(ground: List<Pair<Double, Double>>, sun: Direction?): Lis
 private fun pitchedFaceShades(rings: BoxRings, sun: Direction?): List<Float> =
     if (sun == null) listOf(1f) + SIDE_SHADES.toList() else boxFaceNormals(rings).map { sunShade(it, sun).toFloat() }
 
-private fun projectBox(box: VolumeBox, eye: Vec3, sun: Direction?, project: (Vec3) -> Offset?): Pair<Float, ProjectedBox>? {
+private fun projectShadowsOnFace(shadows: List<FaceShadow>?, project: (Vec3) -> Offset?): List<ProjectedShadow> =
+    shadows.orEmpty().mapNotNull { shadow ->
+        val corners = shadow.polygon.map { project(worldOf(it.xMm, it.yMm, it.zMm)) }
+        corners.takeIf { all -> all.all { it != null } }?.let { ProjectedShadow(it.map { corner -> corner!! }, shadow.strength.toFloat()) }
+    }
+
+private fun projectBox(box: VolumeBox, eye: Vec3, sun: Direction?, shadowsOnFaces: List<List<FaceShadow>>?, project: (Vec3) -> Offset?): Pair<Float, ProjectedBox>? {
     val rings = boxRings(box)
     val low = rings.low.map { worldOf(it.xMm, it.yMm, it.zMm) }
     val high = rings.high.map { worldOf(it.xMm, it.yMm, it.zMm) }
@@ -221,7 +272,7 @@ private fun projectBox(box: VolumeBox, eye: Vec3, sun: Direction?, project: (Vec
     if (projected.any { face -> face.any { it == null } }) return null
     val centre = (low + high).reduce { sum, point -> sum + point } * (1f / 8f)
     val ordered = faceCorners.indices.sortedByDescending { i -> ((faceCorners[i].reduce { sum, point -> sum + point } * 0.25f) - eye).length() }
-    val faces = ordered.map { ProjectedFace(projected[it].map { point -> point!! }, shades[it]) }
+    val faces = ordered.map { ProjectedFace(projected[it].map { point -> point!! }, shades[it], projectShadowsOnFace(shadowsOnFaces?.getOrNull(it), project)) }
     val points = faces.flatMap { it.corners }
     return (centre - eye).length() to ProjectedBox(box, faces, points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
 }
@@ -241,18 +292,18 @@ private fun phaseOf(box: VolumeBox, step: Double?): Phase {
     }
 }
 
-private fun projectShadows(read: VolumeRead, span: VolumeSpanMm, step: Double?, gradeMm: Double?, sun: Direction, project: (Vec3) -> Offset?): List<List<Offset>> =
+private fun projectShadows(read: VolumeRead, span: VolumeSpanMm, step: Double?, gradeMm: Double?, sun: Direction, project: (Vec3) -> Offset?): List<ProjectedShadow> =
     read.boxes.filter { !it.isEstimate && phaseOf(it, step) != Phase.GHOST }.mapNotNull { box ->
         val outline = shadowOutline(box, groundLevelMm(span, gradeMm), sun).map { (x, y) -> project(worldOf(x, y, groundLevelMm(span, gradeMm))) }
-        outline.takeIf { points -> points.size >= 3 && points.all { it != null } }?.map { it!! }
+        outline.takeIf { points -> points.size >= 3 && points.all { it != null } }?.let { points -> ProjectedShadow(points.map { it!! }, (1.0 - box.transmittance).toFloat()) }
     }
 
-private fun projectScene(read: VolumeRead, span: VolumeSpanMm, camera: Camera, widthPx: Float, heightPx: Float, sun: Direction?, step: Double?, gradeMm: Double?): ProjectedScene {
+private fun projectScene(read: VolumeRead, span: VolumeSpanMm, camera: Camera, widthPx: Float, heightPx: Float, sun: Direction?, step: Double?, gradeMm: Double?, onFaces: Map<String, List<List<FaceShadow>>>): ProjectedScene {
     val view = camera.viewMatrix()
     val lens = camera.projectionMatrix(widthPx / heightPx)
     val project = { point: Vec3 -> point.project(view, lens, widthPx, heightPx).takeIf { it.visible }?.let { Offset(it.x, it.y) } }
     val eye = camera.eyePosition()
-    val boxes = paintOnTop(read.boxes.mapNotNull { projectBox(it, eye, sun, project) }.sortedByDescending { it.first }.map { it.second }) { it.box }
+    val boxes = paintOnTop(read.boxes.mapNotNull { projectBox(it, eye, sun, onFaces[it.id], project) }.sortedByDescending { it.first }.map { it.second }) { it.box }
     val marginX = (span.east - span.west) * GROUND_MARGIN
     val marginY = (span.north - span.south) * GROUND_MARGIN
     val groundCorners = listOf(
@@ -260,19 +311,29 @@ private fun projectScene(read: VolumeRead, span: VolumeSpanMm, camera: Camera, w
         span.east + marginX to span.north + marginY, span.west - marginX to span.north + marginY,
     ).map { project(worldOf(it.first, it.second, gradeMm ?: span.floor)) }
     val north = project(worldOf((span.west + span.east) / 2, span.north + marginY, span.floor))
+    val northTail = project(worldOf((span.west + span.east) / 2, span.north + marginY * COMPASS_TAIL_FRACTION, span.floor))
     val lines = read.lines.mapNotNull { line ->
         val from = project(worldOf(line.from.xMm, line.from.yMm, line.from.zMm))
         val to = project(worldOf(line.to.xMm, line.to.yMm, line.to.zMm))
         if (from != null && to != null) ProjectedLine(from, to, line.style) else null
     }
     val labels = read.labels.mapNotNull { label -> project(worldOf(label.at.xMm, label.at.yMm, label.at.zMm))?.let { ProjectedLabel(it, label.text, label.style) } }
-    return ProjectedScene(groundCorners.takeIf { corners -> corners.all { it != null } }?.map { it!! }, boxes, north, lines, labels, if (sun != null) projectShadows(read, span, step, gradeMm, sun, project) else emptyList())
+    return ProjectedScene(groundCorners.takeIf { corners -> corners.all { it != null } }?.map { it!! }, boxes, north, northTail, lines, labels, if (sun != null) projectShadows(read, span, step, gradeMm, sun, project) else emptyList())
 }
 
 private fun pathOf(corners: List<Offset>): Path = Path().apply {
     moveTo(corners.first().x, corners.first().y)
     corners.drop(1).forEach { lineTo(it.x, it.y) }
     close()
+}
+
+private fun hasPositiveArea(corners: List<Offset>): Boolean =
+    corners.indices.sumOf { i -> (corners[i].x * corners[(i + 1) % corners.size].y - corners[(i + 1) % corners.size].x * corners[i].y).toDouble() } >= 0.0
+
+/** One path over all the polygons, each wound the same way, so where shadows overlap the fill is the union and is darkened once. */
+private fun unionPathOf(polygons: List<List<Offset>>): Path = Path().apply {
+    fillType = PathFillType.NonZero
+    polygons.forEach { addPath(pathOf(if (hasPositiveArea(it)) it else it.reversed())) }
 }
 
 private fun shaded(colour: Color, shade: Float): Color = Color(colour.red * shade, colour.green * shade, colour.blue * shade, colour.alpha)
@@ -304,16 +365,17 @@ private fun DrawScope.drawProjectedBox(projected: ProjectedBox, style: PlanStyle
     }
 }
 
-private fun DrawScope.drawShadow(outline: List<Offset>) {
+private fun DrawScope.drawShadow(shadow: ProjectedShadow, opacity: ShadowOpacity) {
+    val outline = shadow.corners
     val centre = Offset(outline.sumOf { it.x.toDouble() }.toFloat() / outline.size, outline.sumOf { it.y.toDouble() }.toFloat() / outline.size)
     (0 until SHADOW_LAYERS).forEach { layer ->
         val spread = 1f + SHADOW_SPREAD * layer
-        drawPath(pathOf(outline.map { centre + (it - centre) * spread }), Color.Black.copy(alpha = SHADOW_ALPHA), style = Fill)
+        drawPath(pathOf(outline.map { centre + (it - centre) * spread }), Color.Black.copy(alpha = opacity.perGroundLayer * shadow.strength), style = Fill)
     }
 }
 
 /** A box lit from the sun in its style's colour, with a thin edge in a deeper tone of it. */
-private fun DrawScope.drawLitBox(projected: ProjectedBox, style: PlanStyle, ink: Color) {
+private fun DrawScope.drawLitBox(projected: ProjectedBox, style: PlanStyle, ink: Color, shadowOpacity: Float) {
     val stroke = planColour(style.stroke) ?: ink
     val body = lerp(stroke, Color.White, LIT_WHITE_MIX)
     val effect = if (projected.box.isEstimate) PathEffect.dashPathEffect(floatArrayOf(DASH_DP.dp.toPx(), DASH_DP.dp.toPx())) else null
@@ -321,6 +383,9 @@ private fun DrawScope.drawLitBox(projected: ProjectedBox, style: PlanStyle, ink:
         val path = pathOf(face.corners)
         val faceColour = shaded(body, face.shade).copy(alpha = style.opacity)
         drawPath(path, faceColour, style = Fill)
+        val (opaque, partial) = face.shadows.partition { it.strength >= OPAQUE_STRENGTH }
+        if (opaque.isNotEmpty()) drawPath(unionPathOf(opaque.map { it.corners }), Color.Black.copy(alpha = shadowOpacity * style.opacity), style = Fill)
+        partial.forEach { drawPath(pathOf(it.corners), Color.Black.copy(alpha = shadowOpacity * it.strength * style.opacity), style = Fill) }
         if (projected.box.isEstimate) drawHatch(face.corners, stroke.copy(alpha = 0.55f))
         val edge = shaded(stroke, EDGE_DARKEN)
         drawPath(path, edge, style = Stroke(width = (style.weight ?: LIT_OUTLINE_DP).dp.toPx(), pathEffect = effect))
@@ -355,6 +420,24 @@ private fun DrawScope.drawBlueprintBox(projected: ProjectedBox, style: PlanStyle
 private fun DrawScope.drawProjectedLine(line: ProjectedLine, style: PlanStyle, ink: Color) {
     val effect = if (style.dash) PathEffect.dashPathEffect(floatArrayOf(DASH_DP.dp.toPx(), DASH_DP.dp.toPx())) else null
     drawLine(planColour(style.stroke) ?: ink, line.from, line.to, strokeWidth = (style.weight ?: OUTLINE_DP).dp.toPx(), pathEffect = effect)
+}
+
+private const val ARROW_HEAD_FRACTION = 0.3f
+private const val ARROW_HEAD_SPREAD = 0.5f
+private const val ARROW_MIN_PX = 6f
+private const val ARROW_DP = 2f
+
+/** An arrow from [tail] to [head] with an open two-stroke head; nothing when the two nearly coincide (a view along the arrow). */
+private fun DrawScope.drawCompassArrow(tail: Offset, head: Offset, ink: Color) {
+    val along = head - tail
+    val length = along.getDistance()
+    if (length < ARROW_MIN_PX) return
+    val back = Offset(-along.x, -along.y) * ARROW_HEAD_FRACTION
+    val across = Offset(-back.y, back.x) * ARROW_HEAD_SPREAD
+    val width = ARROW_DP.dp.toPx()
+    drawLine(ink, tail, head, strokeWidth = width)
+    drawLine(ink, head, head + back + across, strokeWidth = width)
+    drawLine(ink, head, head + back - across, strokeWidth = width)
 }
 
 private fun DrawScope.drawSelectedBox(projected: ProjectedBox, ink: Color) {
@@ -416,8 +499,16 @@ private fun PublishDetailRecord(node: SpecNode, selection: Set<String>, rawDetai
     val record = selection.singleOrNull()?.let { (rawDetails as? Map<*, *>)?.get(it) }
     LaunchedEffect(path, record) { context.setBinding(path, record) }
 }
+
+/** Draws a volume; when `scene` holds an engine's scene answer, its boxes, details, styles, legend and colour range come from the answer and `colour_by` names the field that colours the boxes (`value_ramp` is the spec's). */
 @Composable
 internal fun RenderVolume(node: SpecNode, resolvedProps: Map<String, Any?>, context: RenderContext) {
+    val scene = remember(resolvedProps["scene"], resolvedProps["colour_by"], resolvedProps["styles"], resolvedProps["colour_caption"], resolvedProps["length_unit"], resolvedProps["lighting"], resolvedProps["transmittance_field"], resolvedProps["light_passing_types"]) { readScene(resolvedProps["scene"], resolvedProps["colour_by"] as? String, resolvedProps["styles"], resolvedProps["colour_caption"] as? String, resolvedProps["length_unit"] as? String, resolvedProps["lighting"] as? String, resolvedProps["transmittance_field"] as? String, (resolvedProps["light_passing_types"] as? List<*>).orEmpty().filterIsInstance<String>()) }
+    RenderVolumeProps(node, if (scene == null) resolvedProps else resolvedProps + scene.props + mapOf("scene_notices" to scene.notices), context)
+}
+
+@Composable
+private fun RenderVolumeProps(node: SpecNode, resolvedProps: Map<String, Any?>, context: RenderContext) {
     val stageField = resolvedProps["stage_field"] as? String ?: "stage"
     val read = remember(resolvedProps["boxes"], resolvedProps["styles"], resolvedProps["legend"], resolvedProps["lines"], resolvedProps["labels"], stageField) {
         readVolume(resolvedProps["boxes"], resolvedProps["styles"], resolvedProps["legend"], resolvedProps["lines"], resolvedProps["labels"], stageField)
@@ -438,22 +529,27 @@ internal fun RenderVolume(node: SpecNode, resolvedProps: Map<String, Any?>, cont
     val span = unionSpan(volumeSpan(read.boxes), fieldRead.field?.span())
     val isSide = resolvedProps["camera"] == "side"
     val cameraNotice = (resolvedProps["camera"] as? String)?.takeIf { it != "side" && it != "orbit" }?.let { "volume camera: '$it' is not orbit or side; orbit is used." }
+    val sideView = resolvedProps["view"] as? String
+    val viewNotice = sideView?.takeIf { isSide && it !in SIDE_VIEW_YAW_DEGREES }?.let { "volume view: '$it' is not south, east, north or west; south is used." }
     val fill = resolvedProps["fill"] == true
     val bottomInsetDp = (resolvedProps["bottom_inset_dp"] as? Number)?.toFloat() ?: 0f
     val blueprint = resolvedProps["mode"] == "blueprint"
     val ground = planColour(resolvedProps["ground"] as? String)
     val currentTint = planColour(resolvedProps["current_color"] as? String) ?: CURRENT_INK
     val highlighted = remember(read, resolvedProps["highlight"]) { highlightedIds(read, resolvedProps["highlight"]) }
-    val focusSpan = remember(read, resolvedProps["focus"]) { volumeSpan(read.boxes.filter { it.id in idsIn(resolvedProps["focus"]) }) }
+    val fitModel = resolvedProps["fit"] == true
+    val focusSpan = remember(read, resolvedProps["focus"], fitModel) { volumeSpan(read.boxes.filter { it.id in idsIn(resolvedProps["focus"]) }) ?: if (fitModel) volumeSpan(read.boxes) else null }
+    val fitLens = (resolvedProps["fov_deg"] as? Number)?.toDouble()?.takeIf { it > 0 && it < MAX_FOV_DEG }?.let { (it * PI / 180).toFloat() }
     val colouring = remember(read, resolvedProps["value_ramp"], resolvedProps["min"], resolvedProps["max"], resolvedProps["frame"], resolvedProps["unit"], fieldRead) { boxColouringOf(read, resolvedProps, fieldRead.field?.frames?.size ?: 0) }
     val gradeTint = (planColour(resolvedProps["grade_color"] as? String) ?: GRADE_COLOUR).let { it.copy(alpha = (resolvedProps["grade_opacity"] as? Number)?.toFloat()?.coerceIn(0f, 1f) ?: GRADE_OPACITY) }
     Column(modifier = (if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).nodeTag(node.id)) {
         val unloaded = fieldRead.field?.takeIf { colouring.colouring?.frame in it.notLoaded }?.let { "volume field: frame ${colouring.colouring?.frame} is not loaded yet." }
-        (read.notices + fieldRead.notices + listOfNotNull(cameraNotice, unloaded, colouring.notice, fieldRead.field?.takeIf { colouring.colouring == null }?.let { "volume field: give value_ramp to colour it; it is not drawn." })).forEach { Text(text = it, style = VOLUME_TEXT, color = NOTICE_INK) }
+        (read.notices + (resolvedProps["scene_notices"] as? List<*>).orEmpty().map { it.toString() } + fieldRead.notices + listOfNotNull(cameraNotice, viewNotice, unloaded, colouring.notice, fieldRead.field?.takeIf { colouring.colouring == null }?.let { "volume field: give value_ramp to colour it; it is not drawn." })).forEach { Text(text = it, style = VOLUME_TEXT, color = NOTICE_INK) }
+        (resolvedProps["scene_info"] as? List<*>).orEmpty().forEach { Text(text = it.toString(), style = VOLUME_TEXT, color = LocalSpecTheme.current.ink) }
         if (span == null) {
             Text(text = resolvedProps["empty_text"] as? String ?: "", style = VOLUME_TEXT, color = LocalSpecTheme.current.muted)
         } else {
-            VolumeDrawing(node.id, shown, span, selection, details, if (fill) bottomInsetDp else null, blueprint, ground, if (resolvedProps["lighting"] == "sun") readSun(resolvedProps["sun"]) else null, (resolvedProps["step"] as? Number)?.toDouble(), (resolvedProps["grade_mm"] as? Number)?.toDouble(), gradeTint, currentTint, highlighted, focusSpan, colouring.colouring, fieldRead.field, isSide, pickedPath, throughPath, context)
+            VolumeDrawing(node.id, shown, span, selection, details, if (fill) bottomInsetDp else null, blueprint, ground, if (resolvedProps["lighting"] == "sun") readSun(resolvedProps["sun"]) else null, (resolvedProps["step"] as? Number)?.toDouble(), (resolvedProps["grade_mm"] as? Number)?.toDouble(), gradeTint, currentTint, highlighted, focusSpan, fitLens, colouring.colouring, fieldRead.field, isSide, sideView, shadowOpacityOf(resolvedProps), pickedPath, throughPath, context)
             if (!fill) SelectionDetailCard(node.id, selection.ids, details)
             VolumeLegend(node.id, read.legend, read.styles)
         }
@@ -461,7 +557,7 @@ internal fun RenderVolume(node: SpecNode, resolvedProps: Map<String, Any?>, cont
 }
 
 @Composable
-private fun ColumnScope.VolumeDrawing(nodeId: String, read: VolumeRead, span: VolumeSpanMm, selection: DrawingSelection, details: Map<String, SelectionDetail>, fillInsetDp: Float?, blueprint: Boolean, ground: Color?, sun: Direction?, step: Double?, gradeMm: Double?, gradeTint: Color, currentTint: Color, highlighted: Set<String>?, focusSpan: VolumeSpanMm?, colouring: BoxColouring?, field: VolumeField?, isSide: Boolean, pickedPath: String?, throughPath: String?, context: RenderContext) {
+private fun ColumnScope.VolumeDrawing(nodeId: String, read: VolumeRead, span: VolumeSpanMm, selection: DrawingSelection, details: Map<String, SelectionDetail>, fillInsetDp: Float?, blueprint: Boolean, ground: Color?, sun: Direction?, step: Double?, gradeMm: Double?, gradeTint: Color, currentTint: Color, highlighted: Set<String>?, focusSpan: VolumeSpanMm?, fitLens: Float?, colouring: BoxColouring?, field: VolumeField?, isSide: Boolean, sideView: String?, shadowOpacity: ShadowOpacity, pickedPath: String?, throughPath: String?, context: RenderContext) {
     val theme = LocalSpecTheme.current
     val camera = remember(span, focusSpan) { Camera(near = NEAREST_SEEN, minDistance = SMALLEST_VIEW_DISTANCE).also { frameCamera(it, focusSpan ?: span) } }
     var revision by remember(camera) { mutableStateOf(0) }
@@ -472,9 +568,10 @@ private fun ColumnScope.VolumeDrawing(nodeId: String, read: VolumeRead, span: Vo
         val density = LocalDensity.current
         val widthPx = with(density) { widthDp.toPx() }
         val heightPx = with(density) { heightDp.toPx() }
-        if (isSide) remember(camera, span, widthPx, heightPx) { frameSideCamera(camera, span, widthPx / heightPx) }
-        else if (focusSpan != null) remember(camera, focusSpan, widthPx, heightPx) { fitCamera(camera, focusSpan, widthPx, heightPx) }
-        val scene = remember(revision, read, span, widthPx, heightPx, sun, step, gradeMm) { projectScene(read, span, camera, widthPx, heightPx, sun, step, gradeMm) }
+        if (isSide) remember(camera, span, widthPx, heightPx, sideView) { frameSideCamera(camera, span, widthPx / heightPx, sideView) }
+        else if (focusSpan != null) remember(camera, focusSpan, widthPx, heightPx, fitLens) { fitCamera(camera, focusSpan, widthPx, heightPx, fitLens ?: CLOSE_FOV) }
+        val onFaces = remember(read, sun, step) { if (sun == null) emptyMap() else shadowsOnFaces(read.boxes, read.boxes.filter { !it.isEstimate && phaseOf(it, step) != Phase.GHOST }, sun) }
+        val scene = remember(revision, read, span, widthPx, heightPx, sun, step, gradeMm, onFaces) { projectScene(read, span, camera, widthPx, heightPx, sun, step, gradeMm, onFaces) }
         val splats = remember(revision, field, widthPx, heightPx) { field?.let { fieldSplatsOf(it, camera, widthPx, heightPx) } }
         val splatColours = remember(splats, colouring) { if (field != null && splats != null && colouring != null) fieldSplatColours(field, splats, colouring.frame, colouring.ramp) else null }
         val reachPx = with(density) { PICK_REACH_DP.dp.toPx() }
@@ -497,7 +594,7 @@ private fun ColumnScope.VolumeDrawing(nodeId: String, read: VolumeRead, span: Vo
                         blueprint -> drawBlueprintBox(it, style, ground ?: Color.Transparent, theme.ink)
                         highlighted != null && it.box.id !in highlighted -> drawGhostBox(it, style, theme.ink)
                         phase == Phase.GHOST -> drawGhostBox(it, style, theme.ink)
-                        sun != null -> drawLitBox(it, style, theme.ink)
+                        sun != null -> drawLitBox(it, style, theme.ink, shadowOpacity.onFaces)
                         else -> drawProjectedBox(it, style, theme.ink)
                     }
                     if (phase == Phase.CURRENT && !blueprint) drawCurrentOutline(it, currentTint)
@@ -505,15 +602,16 @@ private fun ColumnScope.VolumeDrawing(nodeId: String, read: VolumeRead, span: Vo
                 val isBuried = { projected: ProjectedBox -> gradeMm != null && !blueprint && projected.box.zMm + projected.box.heightMm < gradeMm - BURIED_TOLERANCE_MM }
                 scene.boxes.filter(isBuried).forEach(::drawBox)
                 if (gradeMm != null && !blueprint) scene.ground?.let { drawPath(pathOf(it), gradeTint, style = Fill) }
-                scene.shadows.forEach { drawShadow(it) }
+                scene.shadows.forEach { drawShadow(it, shadowOpacity) }
                 if (splats != null && splatColours != null) drawFieldSplats(splats, splatColours)
                 scene.boxes.filterNot(isBuried).forEach(::drawBox)
+                if (scene.north != null && scene.northTail != null) drawCompassArrow(scene.northTail, scene.northTail + (scene.north - scene.northTail) * COMPASS_HEAD_FRACTION, theme.ink)
                 scene.lines.forEach { drawProjectedLine(it, read.styles[it.style] ?: PlanStyle(), theme.ink) }
                 scene.boxes.filter { it.box.id in selection.ids }.forEach { drawSelectedBox(it, if (blueprint) Color.White else theme.ink) }
             }
             scene.labels.forEach { label ->
-                PlanPlaced(label.at.x, label.at.y, PlanLabelAlign.CENTER, null) {
-                    Text(text = label.text, style = VOLUME_TEXT, color = planColour(read.styles[label.style]?.stroke) ?: theme.ink)
+                LabelAbovePoint(label.at) {
+                    Text(text = label.text, style = VOLUME_TEXT, color = planColour(read.styles[label.style]?.stroke) ?: theme.ink, modifier = Modifier.background(theme.ground.copy(alpha = LABEL_GROUND_ALPHA)).padding(horizontal = 4.dp, vertical = 1.dp))
                 }
             }
             scene.boxes.forEach { projected ->
