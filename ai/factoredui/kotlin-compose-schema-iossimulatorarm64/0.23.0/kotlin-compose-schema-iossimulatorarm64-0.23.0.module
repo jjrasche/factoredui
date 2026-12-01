@@ -1,0 +1,130 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../kotlin-compose-schema/0.23.0/kotlin-compose-schema-0.23.0.module",
+    "group": "ai.factoredui",
+    "module": "kotlin-compose-schema",
+    "version": "0.23.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14"
+    }
+  },
+  "variants": [
+    {
+      "name": "iosSimulatorArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.7.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "kotlin-compose-schema-iosSimulatorArm64Main-0.23.0.klib",
+          "url": "kotlin-compose-schema-iossimulatorarm64-0.23.0.klib",
+          "size": 983141,
+          "sha512": "e44b9417dd6bcc156741687cdcaf6e2137c0ad62cfaa322b51f1f35e90926c999a7a6256217151e806539d4455b07823fa04108a77774be283fb4152b3164084",
+          "sha256": "af482eb00ef2007b26f7232730d1eeb5a4ab5f109fdebb6f971a1c2a2e9661b6",
+          "sha1": "78a9856cfeb37fabc7c60fc3e3dbc40f58cfe071",
+          "md5": "6da0cde859fe8de7cc892f2977a99a5f"
+        }
+      ]
+    },
+    {
+      "name": "iosSimulatorArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "files": [
+        {
+          "name": "kotlin-compose-schema-iossimulatorarm64-0.23.0-sources.jar",
+          "url": "kotlin-compose-schema-iossimulatorarm64-0.23.0-sources.jar",
+          "size": 113094,
+          "sha512": "26ac6fbc27d0d5c98c739ca1b5e7401ee016285167538c7ce5b0af1be6de707be2686f70684bc1b7366e6f0d2be9734e78b30526ba2ac4a62f9aebaca0078b66",
+          "sha256": "9ac191bc4b01a6eb105f797242c8daa45a5bd33a3d091937b091054532ae5047",
+          "sha1": "62cd457e91e79adb3b65f8800a3a217860a761b8",
+          "md5": "787641076ce6d80ee2499e0b8a503b8a"
+        }
+      ]
+    },
+    {
+      "name": "iosSimulatorArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.7.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "kotlin-compose-schema-iossimulatorarm64-0.23.0-metadata.jar",
+          "url": "kotlin-compose-schema-iossimulatorarm64-0.23.0-metadata.jar",
+          "size": 261,
+          "sha512": "2f95b5ba984e98a96e89ff518a102803b30d1454924fc89f7b6a6a376c41f147ff99d93bd06bb0e9678edc677878d5459a1e058027d922c1f4acc59c9fe07252",
+          "sha256": "5efb1ec0d898601f6b608031ade0caf7419e66f390d768e723db488aa438c135",
+          "sha1": "60962c1a46cc48332f02854e48ae44af6602e4eb",
+          "md5": "5f10ca7cb344f16768b088c5d5b39930"
+        }
+      ]
+    }
+  ]
+}
