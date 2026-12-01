@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "ai.factoredui"
-version = (findProperty("factoredUiVersion") as String?) ?: "0.22.0"
+version = (findProperty("factoredUiVersion") as String?) ?: "0.23.0"
 
 kotlin {
     jvm()

@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "ai.factoredui"
-version = "0.22.0"
+version = "0.23.0"
 
 kotlin {
     compilerOptions {
