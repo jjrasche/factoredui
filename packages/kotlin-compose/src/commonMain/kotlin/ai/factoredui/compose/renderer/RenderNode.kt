@@ -368,13 +368,12 @@ private fun RenderColumn(node: SpecNode, resolvedProps: Map<String, Any?>, conte
     val liveData by context.dataFlow.collectAsState()
     val props = resolveLayoutProps(node, resolvedProps)
     val hasFlexChild = node.children.any { it.props.asLayoutProps().flex > 0f }
-    // A node's OWN flex is honoured by whatever lays it out — except at the root, where
-    // nothing does. Filling here means a flex container claims its space wherever it sits.
     val claimsSpace = props.flex > 0f
+    val claimsHeight = claimsSpace && LocalFlexAxis.current == FlexAxis.VERTICAL
     val fillWidth = hasFlexChild || claimsSpace || props.align != LayoutAlign.START
     val colModifier = Modifier.nodeTag(node.id).groundOf(props).padding(props.padding.dp)
         .let { if (fillWidth) it.fillMaxWidth() else it }
-        .let { if (hasFlexChild || claimsSpace) it.fillMaxHeight() else it }
+        .let { if (hasFlexChild || claimsHeight) it.fillMaxHeight() else it }
     Column(
         modifier = colModifier,
         verticalArrangement = verticalArrangement(props.justify, props.gap),
@@ -389,8 +388,12 @@ private fun RenderColumn(node: SpecNode, resolvedProps: Map<String, Any?>, conte
             when {
                 !BindingResolver.isVisible(child.visible, liveData) -> RenderNode(node = child, context = context)
                 fixedHeight != null -> Box(Modifier.height(fixedHeight.dp).then(columnSlotWidth(fixedWidth, props.align)), propagateMinConstraints = true) { RenderInSlot(child, context, fixedWidth) }
-                fixedWidth != null -> Box(Modifier.let { if (childFlex > 0f) it.weight(childFlex) else it }.width(fixedWidth.dp)) { RenderInFixedSlot(child, context) }
-                childFlex > 0f -> Box(Modifier.weight(childFlex)) { RenderNode(node = child, context = context) }
+                fixedWidth != null -> Box(Modifier.let { if (childFlex > 0f) it.weight(childFlex) else it }.width(fixedWidth.dp)) {
+                    CompositionLocalProvider(LocalFlexAxis provides FlexAxis.VERTICAL) { RenderInFixedSlot(child, context) }
+                }
+                childFlex > 0f -> Box(Modifier.weight(childFlex)) {
+                    CompositionLocalProvider(LocalFlexAxis provides FlexAxis.VERTICAL) { RenderNode(node = child, context = context) }
+                }
                 props.align == LayoutAlign.STRETCH -> Box(Modifier.fillMaxWidth()) { RenderNode(node = child, context = context) }
                 else -> RenderNode(node = child, context = context)
             }
@@ -411,7 +414,7 @@ private fun RenderRow(node: SpecNode, resolvedProps: Map<String, Any?>, context:
         .let { modifier -> node.action?.let { action -> modifier.clickable { scope.launch { context.dispatch(node.id, action) } } } ?: modifier }
         .padding(props.padding.dp)
         .let { if (fillWidth) it.fillMaxWidth() else it }
-        .let { if (claimsSpace) it.fillMaxHeight() else it }
+        .let { if (claimsSpace && LocalFlexAxis.current == FlexAxis.VERTICAL) it.fillMaxHeight() else it }
     Row(
         modifier = rowModifier,
         horizontalArrangement = horizontalArrangement(props.justify, props.gap),
@@ -427,7 +430,7 @@ private fun RenderRow(node: SpecNode, resolvedProps: Map<String, Any?>, context:
                 !BindingResolver.isVisible(child.visible, liveData) -> RenderNode(node = child, context = context)
                 fixedWidth != null -> Box(modifier = Modifier.width(fixedWidth.dp).then(fixedHeight), propagateMinConstraints = isHeightFixed) { RenderInFixedSlot(child, context) }
                 childLayout.flex > 0f -> Box(modifier = Modifier.weight(childLayout.flex).then(fixedHeight), propagateMinConstraints = isHeightFixed) {
-                    CompositionLocalProvider(LocalSlotWidth provides SlotWidth.FLEX) { RenderNode(node = child, context = context) }
+                    CompositionLocalProvider(LocalSlotWidth provides SlotWidth.FLEX, LocalFlexAxis provides FlexAxis.HORIZONTAL) { RenderNode(node = child, context = context) }
                 }
                 isHeightFixed -> Box(modifier = fixedHeight, propagateMinConstraints = true) {
                     CompositionLocalProvider(LocalSlotWidth provides SlotWidth.SHARED) { RenderNode(node = child, context = context) }
@@ -875,6 +878,10 @@ private fun RenderText(node: SpecNode, resolvedProps: Map<String, Any?>, context
 internal enum class SlotWidth { GIVEN, FLEX, SHARED, FIXED }
 
 internal val LocalSlotWidth = staticCompositionLocalOf { SlotWidth.GIVEN }
+
+internal enum class FlexAxis { VERTICAL, HORIZONTAL }
+
+internal val LocalFlexAxis = staticCompositionLocalOf { FlexAxis.VERTICAL }
 
 private fun isBindingToNull(node: SpecNode, resolvedProps: Map<String, Any?>): Boolean {
     val raw = node.props["value"] as? SpecValue.StringValue ?: return false
