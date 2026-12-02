@@ -60,6 +60,18 @@ jobs:
       - name: Run renderer desktop tests
         run: ./gradlew :kotlin-compose:desktopTest
 
+      - name: Name the failed tests
+        if: failure()
+        run: |
+          python3 - <<'EOF'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('packages/*/build/test-results/*/TEST-*.xml'):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  for failed in case.findall('failure') + case.findall('error'):
+                      message = (failed.get('message') or '')[:400].replace('\n', ' ').replace('%', '%25')
+                      print(f"::error title={case.get('classname')}.{case.get('name')}::{message}")
+          EOF
+
       - name: Assemble renderer (all targets)
         run: ./gradlew :kotlin-compose:assemble
 
