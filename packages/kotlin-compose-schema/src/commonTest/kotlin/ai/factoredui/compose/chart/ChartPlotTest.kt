@@ -116,7 +116,7 @@ class ChartPlotTest {
         val rows = (0..4).map { row(it, "a" to it) }
         val plot = plotChart(mapOf("rows" to rows, "x" to "t", "x_axis" to mapOf("every" to 2, "as" to "roman"), "series" to listOf(mapOf("id" to "a", "path" to "values.a"))))
         assertEquals(listOf("0", "2", "4"), chartXTicks(plot).map { it.label })
-        assertEquals(listOf("chart x_axis: as must be number or hour_of_day, not 'roman'; ticks are labelled as numbers."), plot.notices)
+        assertEquals(listOf("chart x_axis: as must be number, hour_of_day, year or month, not 'roman'; ticks are labelled as numbers."), plot.notices)
     }
 
     @Test
