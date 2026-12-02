@@ -9,8 +9,8 @@ package ai.factoredui.compose.schema
  */
 object BindingResolver {
 
-    private val BINDING_PATTERN = Regex("""^\{([a-zA-Z_][a-zA-Z0-9_.]*)\}$""")
-    private val INLINE_BINDING_PATTERN = Regex("""\{([a-zA-Z_][a-zA-Z0-9_.]*)\}""")
+    private val BINDING_PATTERN = Regex("""^\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}$""")
+    private val INLINE_BINDING_PATTERN = Regex("""\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}""")
 
     fun isBindingRef(value: String): Boolean = BINDING_PATTERN.matches(value)
 
@@ -81,7 +81,7 @@ object BindingResolver {
         return current
     }
 
-    private val EQUALS_PATTERN = Regex("""^(\{[a-zA-Z_][a-zA-Z0-9_.]*\})=(.+)$""")
+    private val EQUALS_PATTERN = Regex("""^(\{[a-zA-Z_][a-zA-Z0-9_.-]*\})=(.+)$""")
 
     private fun isEqualTo(value: Any?, literal: String): Boolean = when (value) {
         null -> false

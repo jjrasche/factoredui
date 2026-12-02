@@ -30,6 +30,12 @@ class BindingResolverTest {
     }
 
     @Test
+    fun aKeyWithAHyphenSuchAsAMonthResolves() {
+        val months = mapOf<String, Any?>("row" to mapOf("values" to mapOf("2026-12" to -5.0)))
+        assertEquals(-5.0, BindingResolver.resolveBinding("{row.values.2026-12}", months))
+    }
+
+    @Test
     fun resolveBindingReturnsTrueBoolean() {
         assertEquals(true, BindingResolver.resolveBinding("{shell.hasResult}", context))
     }
