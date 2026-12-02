@@ -1,0 +1,156 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../kotlin-compose-schema/0.24.5/kotlin-compose-schema-0.24.5.module",
+    "group": "ai.factoredui",
+    "module": "kotlin-compose-schema",
+    "version": "0.24.5",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "kotlin-compose-schema-release.aar",
+          "url": "kotlin-compose-schema-android-0.24.5.aar",
+          "size": 909008,
+          "sha512": "61e73b1977b55f9e6e155a125a43c1515a54dfc523cd59aaa1fb8f95aa1d411021238e0a1050a29983f4cf82a982f1a88be2f205b6ddcc1ffe975c50e12fc5e7",
+          "sha256": "ee362643342c8bcb22109ddaae8715a9161b9afb1ce12b96da13fe512eefdfee",
+          "sha1": "5fa757adbfc3618db8bc4b8fcc0d901b360842b1",
+          "md5": "6fabf068409e6e98d61f6c22264c8339"
+        }
+      ]
+    },
+    {
+      "name": "releaseRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          },
+          "excludes": [
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-stdlib-common"
+            },
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-test-common"
+            },
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-test-annotations-common"
+            }
+          ]
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.11.0"
+          },
+          "excludes": [
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-stdlib-common"
+            },
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-test-common"
+            },
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-test-annotations-common"
+            }
+          ]
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.7.1"
+          },
+          "excludes": [
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-stdlib-common"
+            },
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-test-common"
+            },
+            {
+              "group": "org.jetbrains.kotlin",
+              "module": "kotlin-test-annotations-common"
+            }
+          ]
+        }
+      ],
+      "files": [
+        {
+          "name": "kotlin-compose-schema-release.aar",
+          "url": "kotlin-compose-schema-android-0.24.5.aar",
+          "size": 909008,
+          "sha512": "61e73b1977b55f9e6e155a125a43c1515a54dfc523cd59aaa1fb8f95aa1d411021238e0a1050a29983f4cf82a982f1a88be2f205b6ddcc1ffe975c50e12fc5e7",
+          "sha256": "ee362643342c8bcb22109ddaae8715a9161b9afb1ce12b96da13fe512eefdfee",
+          "sha1": "5fa757adbfc3618db8bc4b8fcc0d901b360842b1",
+          "md5": "6fabf068409e6e98d61f6c22264c8339"
+        }
+      ]
+    },
+    {
+      "name": "releaseSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "kotlin-compose-schema-android-0.24.5-sources.jar",
+          "url": "kotlin-compose-schema-android-0.24.5-sources.jar",
+          "size": 115735,
+          "sha512": "9bee6e07f53c3f9f40919b068bfdc69f7b96431a841b8e2142404397a80aa41db5b9c93639c8df2e3f3e6ec1e574e3e176d63f49c4976b21db1906e15bfdf50b",
+          "sha256": "0a822667ffb4998d052f37ca1a11124157bb119a57786c0ecf5a3dcd237cb57f",
+          "sha1": "a34405c4de505a0a858e86ed5ba602dd47500371",
+          "md5": "a16f2776e6e71d821cfc513129d0c2b9"
+        }
+      ]
+    }
+  ]
+}
