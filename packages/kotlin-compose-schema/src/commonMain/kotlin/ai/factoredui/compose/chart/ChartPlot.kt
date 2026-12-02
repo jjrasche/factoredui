@@ -1,5 +1,9 @@
 package ai.factoredui.compose.chart
 
+import ai.factoredui.compose.schema.ScaledFormatReading
+import ai.factoredui.compose.schema.displayedText
+import ai.factoredui.compose.schema.readScaledFormat
+import ai.factoredui.compose.schema.textFormatOf
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -21,7 +25,7 @@ data class ChartSeriesDef(
     val stack: String,
 )
 
-data class ChartAxis(val unit: String?, val label: String?)
+data class ChartAxis(val unit: String?, val label: String?, val format: Any? = null)
 
 /** A value at an x. A line has [from] and [to] equal to [value]; an area has the band it fills, where the stack puts it, below the zero line when [isBelow]. */
 data class PlottedPoint(val x: Double, val value: Double, val from: Double, val to: Double, val isBelow: Boolean = false)
@@ -29,13 +33,21 @@ data class PlottedPoint(val x: Double, val value: Double, val from: Double, val 
 /** A series as unbroken runs of points: a row with no number at the series' path ends a run. */
 data class PlottedSeries(val def: ChartSeriesDef, val runs: List<List<PlottedPoint>>)
 
-enum class ChartXLabel(val wire: String) { NUMBER("number"), HOUR_OF_DAY("hour_of_day") }
+enum class ChartXLabel(val wire: String) { NUMBER("number"), HOUR_OF_DAY("hour_of_day"), YEAR("year"), MONTH("month") }
 
 data class ChartXAxis(val every: Double, val label: ChartXLabel)
 
 data class ChartXTick(val x: Double, val label: String)
 
-data class ChartPlot(val series: List<PlottedSeries>, val axes: Map<ChartSide, ChartAxis>, val notices: List<String>, val xAxis: ChartXAxis? = null, val stackLabels: Map<String, String> = emptyMap())
+/** When [isDateX], each x is months since January of year 0, read from date text, and the x labels are months and years. */
+data class ChartPlot(
+    val series: List<PlottedSeries>,
+    val axes: Map<ChartSide, ChartAxis>,
+    val notices: List<String>,
+    val xAxis: ChartXAxis? = null,
+    val stackLabels: Map<String, String> = emptyMap(),
+    val isDateX: Boolean = false,
+)
 
 data class ChartRange(val low: Double, val high: Double, val ticks: List<Double>)
 
@@ -67,19 +79,61 @@ private fun definitionOf(index: Int, entry: Any?): Pair<ChartSeriesDef?, String?
     return ChartSeriesDef(id, fields["label"] as? String ?: id, path, kind, side, fields["color"] as? String, fields["stack"] as? String ?: DEFAULT_STACK) to null
 }
 
-private fun axisOf(raw: Any?): ChartAxis? {
-    val fields = raw as? Map<*, *> ?: return null
-    return ChartAxis(fields["unit"] as? String, fields["label"] as? String)
+private fun formatNoticeOf(side: ChartSide, format: Any?): String? = when (format) {
+    null -> null
+    is String -> if (textFormatOf(format) == null) "chart axes.${side.wire}.format '$format' is not a format it knows; its numbers are drawn plain." else null
+    is Map<*, *> -> (readScaledFormat(format) as? ScaledFormatReading.Refused)?.let { "chart axes.${side.wire}.${it.notice}; its numbers are drawn plain." }
+    else -> "chart axes.${side.wire}.format must be a format name or object, not '$format'; its numbers are drawn plain."
 }
 
-private fun axesOf(raw: Any?): Map<ChartSide, ChartAxis> =
-    ChartSide.entries.mapNotNull { side -> axisOf((raw as? Map<*, *>)?.get(side.wire))?.let { side to it } }.toMap()
+private fun axisOf(side: ChartSide, raw: Any?, notices: MutableList<String>): ChartAxis? {
+    val fields = raw as? Map<*, *> ?: return null
+    val notice = formatNoticeOf(side, fields["format"])
+    notice?.let { notices += it }
+    return ChartAxis(fields["unit"] as? String, fields["label"] as? String, fields["format"].takeIf { notice == null })
+}
+
+private fun axesOf(raw: Any?, notices: MutableList<String> = mutableListOf()): Map<ChartSide, ChartAxis> =
+    ChartSide.entries.mapNotNull { side -> axisOf(side, (raw as? Map<*, *>)?.get(side.wire), notices)?.let { side to it } }.toMap()
+
+private val DATE_TEXT = Regex("""^(\d{4})-(\d{2})(?:-(\d{2}))?(?:[T ].*)?$""")
+
+private fun isLeapYear(year: Int): Boolean = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+
+private fun daysInMonth(year: Int, month: Int): Int = when (month) {
+    2 -> if (isLeapYear(year)) 29 else 28
+    4, 6, 9, 11 -> 30
+    else -> 31
+}
+
+/** Date text (`2026-12` or `2026-12-15`) as months since January of year 0, the day as a share of its month; null for anything else. */
+fun chartMonthsOf(raw: Any?): Double? {
+    val match = DATE_TEXT.matchEntire(raw as? String ?: return null) ?: return null
+    val year = match.groupValues[1].toInt()
+    val month = match.groupValues[2].toInt().takeIf { it in 1..12 } ?: return null
+    val day = match.groupValues[3].ifEmpty { "1" }.toInt().takeIf { it in 1..daysInMonth(year, month) } ?: return null
+    return year * MONTHS_PER_YEAR + (month - 1) + (day - 1).toDouble() / daysInMonth(year, month)
+}
+
+private const val MONTHS_PER_YEAR = 12
+
+private val MONTH_NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+private fun yearOf(months: Double): Int = floor(months / MONTHS_PER_YEAR).toInt()
+
+private fun monthNameOf(months: Double): String = MONTH_NAMES[floor(months).toInt().mod(MONTHS_PER_YEAR)]
+
+private fun valueAt(row: Map<*, *>, path: String): Any? = path.split('.').fold(row as Any?) { current, key -> (current as? Map<*, *>)?.get(key) }
+
+private fun xOf(row: Map<*, *>, path: String, isDateX: Boolean): Double? = if (isDateX) chartMonthsOf(valueAt(row, path)) else numberAt(row, path)
+
+private fun boundOf(bounds: Map<*, *>, key: String): Double? = numberIn(bounds, key) ?: chartMonthsOf(bounds[key])
 
 private fun windowed(rows: List<Pair<Double, Map<*, *>>>, window: Any?): List<Pair<Double, Map<*, *>>> {
     val bounds = window as? Map<*, *> ?: return rows
-    val start = numberIn(bounds, "from")
+    val start = boundOf(bounds, "from")
     val from = start ?: Double.NEGATIVE_INFINITY
-    val to = numberIn(bounds, "to") ?: start?.let { first -> numberIn(bounds, "length")?.let { first + it } } ?: Double.POSITIVE_INFINITY
+    val to = boundOf(bounds, "to") ?: start?.let { first -> numberIn(bounds, "length")?.let { first + it } } ?: Double.POSITIVE_INFINITY
     return rows.filter { (x, _) -> x in from..to }
 }
 
@@ -164,15 +218,22 @@ private fun noRowsNotice(): String = "chart: rows must be a list of objects."
 
 private fun noXNotice(): String = "chart: x must name the path of each row's x value."
 
-private fun skippedRowsNotice(count: Int, xPath: String): String? =
-    if (count == 0) null else "chart: $count row${if (count == 1) " has" else "s have"} no number at '$xPath'; ${if (count == 1) "it is" else "they are"} not drawn."
+private fun skippedRowsNotice(count: Int, xPath: String, isDateX: Boolean): String? =
+    if (count == 0) null else "chart: $count row${if (count == 1) " has" else "s have"} no ${if (isDateX) "date (YYYY-MM or YYYY-MM-DD)" else "number"} at '$xPath'; ${if (count == 1) "it is" else "they are"} not drawn."
+
+private fun dateLabelNotice(xAxis: ChartXAxis?, isDateX: Boolean): String? {
+    val isDateLabel = xAxis?.label == ChartXLabel.YEAR || xAxis?.label == ChartXLabel.MONTH
+    return if (isDateLabel && !isDateX) "chart x_axis: as ${xAxis?.label?.wire} needs date text (YYYY-MM or YYYY-MM-DD) at x; ticks are labelled as numbers." else null
+}
 
 /** The chart's rows as series of points: the window applied, each value read by its path, each area stacked in series order. */
 fun plotChart(props: Map<String, Any?>): ChartPlot {
-    val axes = axesOf(props["axes"])
-    val rawRows = (props["rows"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: return ChartPlot(emptyList(), axes, listOf(noRowsNotice()))
-    val xPath = props["x"] as? String ?: return ChartPlot(emptyList(), axes, listOf(noXNotice()))
-    val positioned = rawRows.mapNotNull { row -> numberAt(row, xPath)?.let { it to row } }
+    val axisNotices = mutableListOf<String>()
+    val axes = axesOf(props["axes"], axisNotices)
+    val rawRows = (props["rows"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: return ChartPlot(emptyList(), axes, listOf(noRowsNotice()) + axisNotices)
+    val xPath = props["x"] as? String ?: return ChartPlot(emptyList(), axes, listOf(noXNotice()) + axisNotices)
+    val isDateX = rawRows.firstNotNullOfOrNull { valueAt(it, xPath) } is String
+    val positioned = rawRows.mapNotNull { row -> xOf(row, xPath, isDateX)?.let { it to row } }
     val rows = windowed(positioned, props["window"])
     val entries = (props["series"] as? List<*>).orEmpty().mapIndexed { index, entry -> definitionOf(index, entry) }
     val defs = entries.mapNotNull { it.first }
@@ -181,8 +242,11 @@ fun plotChart(props: Map<String, Any?>): ChartPlot {
     val absentNotices = defs.filter { it !in drawn }.associate { it.id to "chart series '${it.id}': no row has a number at '${it.path}'; it is not drawn." }
     val seriesNotices = entries.mapNotNull { entry -> entry.second ?: entry.first?.let { absentNotices[it.id] } }
     val plotted = drawn.map { PlottedSeries(it, runsOf(points.getValue(it.id))) }
-    val (xAxis, xAxisNotices) = xAxisOf(props["x_axis"])
-    return ChartPlot(plotted, axes, listOfNotNull(skippedRowsNotice(rawRows.size - positioned.size, xPath)) + seriesNotices + xAxisNotices, xAxis, stackLabelsOf(props["stack_labels"]))
+    val (readAxis, xAxisNotices) = xAxisOf(props["x_axis"])
+    val dateNotice = dateLabelNotice(readAxis, isDateX)
+    val xAxis = if (dateNotice != null) readAxis?.copy(label = ChartXLabel.NUMBER) else readAxis
+    val notices = listOfNotNull(skippedRowsNotice(rawRows.size - positioned.size, xPath, isDateX)) + seriesNotices + xAxisNotices + listOfNotNull(dateNotice) + axisNotices
+    return ChartPlot(plotted, axes, notices, xAxis, stackLabelsOf(props["stack_labels"]), isDateX)
 }
 
 private fun stackLabelsOf(raw: Any?): Map<String, String> =
@@ -192,7 +256,8 @@ fun chartWindowLabel(props: Map<String, Any?>): String? {
     val labelPath = props["row_label"] as? String ?: return null
     val xPath = props["x"] as? String ?: return null
     val rows = (props["rows"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: return null
-    val first = windowed(rows.mapNotNull { row -> numberAt(row, xPath)?.let { it to row } }, props["window"]).firstOrNull() ?: return null
+    val isDateX = rows.firstNotNullOfOrNull { valueAt(it, xPath) } is String
+    val first = windowed(rows.mapNotNull { row -> xOf(row, xPath, isDateX)?.let { it to row } }, props["window"]).firstOrNull() ?: return null
     return labelPath.split('.').fold(first.second as Any?) { current, key -> (current as? Map<*, *>)?.get(key) }.let { it as? String }
 }
 
@@ -212,7 +277,7 @@ private fun xAxisOf(raw: Any?): Pair<ChartXAxis?, List<String>> {
     val fields = raw as? Map<*, *> ?: return null to emptyList()
     val every = numberIn(fields, "every")?.takeIf { it > 0 } ?: return null to listOf("chart x_axis: every must be a number above zero; no ticks are drawn.")
     val label = if (fields["as"] == null) ChartXLabel.NUMBER else ChartXLabel.entries.firstOrNull { it.wire == fields["as"] }
-    if (label == null) return ChartXAxis(every, ChartXLabel.NUMBER) to listOf("chart x_axis: as must be number or hour_of_day, not '${fields["as"]}'; ticks are labelled as numbers.")
+    if (label == null) return ChartXAxis(every, ChartXLabel.NUMBER) to listOf("chart x_axis: as must be number, hour_of_day, year or month, not '${fields["as"]}'; ticks are labelled as numbers.")
     return ChartXAxis(every, label) to emptyList()
 }
 
@@ -224,17 +289,31 @@ private fun clockOf(x: Double): String {
     return "${twoDigits(whole)}:${twoDigits(round((hours - whole) * 60).toInt() % 60)}"
 }
 
-/** The labelled marks along the x axis: one at each multiple of the axis step inside the rows drawn. */
+private fun stepInX(axis: ChartXAxis): Double = if (axis.label == ChartXLabel.YEAR) axis.every * MONTHS_PER_YEAR else axis.every
+
+private fun tickLabelOf(axis: ChartXAxis, x: Double): String = when (axis.label) {
+    ChartXLabel.HOUR_OF_DAY -> clockOf(x)
+    ChartXLabel.YEAR -> yearOf(x).toString()
+    ChartXLabel.MONTH -> "${monthNameOf(x)} ${yearOf(x)}"
+    ChartXLabel.NUMBER -> formatChartValue(x)
+}
+
+/** The labelled marks along the x axis: one at each multiple of the axis step inside the rows drawn; a year step counts whole years from January. */
 fun chartXTicks(plot: ChartPlot): List<ChartXTick> {
     val axis = plot.xAxis ?: return emptyList()
     val (low, high) = chartXRange(plot) ?: return emptyList()
-    val first = ceil(low / axis.every).toLong()
-    val last = floor(high / axis.every).toLong()
-    return (first..last).map { step ->
-        val x = step * axis.every
-        ChartXTick(x, if (axis.label == ChartXLabel.HOUR_OF_DAY) clockOf(x) else formatChartValue(x))
-    }
+    val step = stepInX(axis)
+    val first = ceil(low / step).toLong()
+    val last = floor(high / step).toLong()
+    return (first..last).map { index -> (index * step).let { x -> ChartXTick(x, tickLabelOf(axis, x)) } }
 }
+
+/** An x as it is read out: a month and year for date x, else the plain figure. */
+fun chartXText(plot: ChartPlot, x: Double): String = if (plot.isDateX) "${monthNameOf(x)} ${yearOf(x)}" else formatChartValue(x)
+
+/** A value on an axis as that axis' format draws it, or the plain figure when it names none. */
+fun chartAxisValueText(plot: ChartPlot, side: ChartSide, value: Double): String =
+    plot.axes[side]?.format?.let { displayedText(value, it, null) } ?: formatChartValue(value)
 
 private fun valuesOnSide(plot: ChartPlot, side: ChartSide): List<Double> =
     plot.series.filter { it.def.side == side }.flatMap { series ->
@@ -279,7 +358,7 @@ fun formatChartValue(value: Double): String {
 }
 
 private fun textOf(plot: ChartPlot, def: ChartSeriesDef, value: Double): String =
-    listOfNotNull(formatChartValue(value), plot.axes[def.side]?.unit).joinToString(" ")
+    listOfNotNull(chartAxisValueText(plot, def.side, value), plot.axes[def.side]?.unit).joinToString(" ")
 
 /** What every series holds at the x of the row nearest [x]: each series' own value, not the edge it is stacked to. */
 fun chartReadout(plot: ChartPlot, x: Double): ChartReadout? {

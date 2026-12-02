@@ -15,8 +15,9 @@ import ai.factoredui.compose.chart.chartAreaPieces
 import ai.factoredui.compose.chart.chartRange
 import ai.factoredui.compose.chart.chartReadout
 import ai.factoredui.compose.chart.chartXRange
+import ai.factoredui.compose.chart.chartAxisValueText
+import ai.factoredui.compose.chart.chartXText
 import ai.factoredui.compose.chart.chartXTicks
-import ai.factoredui.compose.chart.formatChartValue
 import ai.factoredui.compose.chart.plotChart
 import ai.factoredui.compose.plan.PlanLabelAlign
 import ai.factoredui.compose.schema.SpecNode
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -118,14 +120,15 @@ internal fun RenderChart(node: SpecNode, resolvedProps: Map<String, Any?>, conte
 
 @Composable
 private fun ChartBody(node: SpecNode, resolvedProps: Map<String, Any?>, plot: ChartPlot, readout: ChartReadout?, onHover: (Double?) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().nodeTag(node.id)) {
+    val isFilling = resolvedProps["fill"] == true
+    Column(modifier = Modifier.fillMaxWidth().let { if (isFilling) it.fillMaxHeight() else it }.nodeTag(node.id)) {
         plot.notices.forEach { Text(text = it, style = READOUT_TEXT, color = NOTICE_INK) }
         if (plot.series.isEmpty()) {
             Text(text = resolvedProps["empty_text"] as? String ?: "", style = READOUT_TEXT, color = LocalChartInks.current.muted)
         } else {
             ChartLegend(node.id, plot)
-            ChartDrawing(node.id, plot, readout, resolvedProps["x_label"] as? String, onHover)
-            ChartReadoutLines(node.id, plot, readout, resolvedProps["x_label"] as? String)
+            ChartDrawing(node.id, plot, readout, resolvedProps["x_label"] as? String, isFilling, if (isFilling) Modifier.weight(1f) else Modifier, onHover)
+            if (isFilling && readout == null) ReservedReadoutLines(plot) else ChartReadoutLines(node.id, plot, readout, resolvedProps["x_label"] as? String)
         }
     }
 }
@@ -150,11 +153,12 @@ private fun ChartLegend(nodeId: String, plot: ChartPlot) {
 }
 
 @Composable
-private fun ChartDrawing(nodeId: String, plot: ChartPlot, readout: ChartReadout?, xLabel: String?, onHover: (Double?) -> Unit) {
+private fun ChartDrawing(nodeId: String, plot: ChartPlot, readout: ChartReadout?, xLabel: String?, isFilling: Boolean, modifier: Modifier, onHover: (Double?) -> Unit) {
     val inks = LocalChartInks.current
     val density = LocalDensity.current
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val heightDp = (maxWidth * CHART_HEIGHT_PER_WIDTH).coerceIn(CHART_MIN_HEIGHT_DP.dp, CHART_MAX_HEIGHT_DP.dp)
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val fromWidth = (maxWidth * CHART_HEIGHT_PER_WIDTH).coerceIn(CHART_MIN_HEIGHT_DP.dp, CHART_MAX_HEIGHT_DP.dp)
+        val heightDp = if (isFilling && constraints.hasBoundedHeight) maxHeight.coerceAtLeast(CHART_MIN_HEIGHT_DP.dp) else fromWidth
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { heightDp.toPx() }
         val frame = frameOf(plot, widthPx, heightPx, with(density) { AXIS_MARGIN_DP.dp.toPx() }, with(density) { TOP_MARGIN_DP.dp.toPx() }, with(density) { BOTTOM_MARGIN_DP.dp.toPx() })
@@ -244,7 +248,7 @@ private fun ChartAxisLabels(nodeId: String, plot: ChartPlot, frame: ChartFrame, 
         val edge = if (isLeft) frame.left - gapPx else frame.right + gapPx
         range.ticks.forEachIndexed { index, tick ->
             PlanPlaced(edge, frame.yOf(side, tick), if (isLeft) PlanLabelAlign.END else PlanLabelAlign.START, null) {
-                Text(text = formatChartValue(tick), style = CHART_TEXT, color = muted, modifier = Modifier.nodeTag("$nodeId/axis/${side.wire}/$index"))
+                Text(text = chartAxisValueText(plot, side, tick), style = CHART_TEXT, color = muted, modifier = Modifier.nodeTag("$nodeId/axis/${side.wire}/$index"))
             }
         }
         val unit = listOfNotNull(plot.axes[side]?.label, plot.axes[side]?.unit?.let { "($it)" }).joinToString(" ")
@@ -262,8 +266,8 @@ private fun ChartAxisLabels(nodeId: String, plot: ChartPlot, frame: ChartFrame, 
     }
     if (ticks.isNotEmpty()) return
     val xName = xLabel?.let { "$it " }.orEmpty()
-    PlanPlaced(frame.left, frame.bottom + gapPx * 2, PlanLabelAlign.START, null) { Text(text = xName + formatChartValue(frame.xLow), style = CHART_TEXT, color = muted, modifier = Modifier.nodeTag("$nodeId/axis/x/first")) }
-    PlanPlaced(frame.right, frame.bottom + gapPx * 2, PlanLabelAlign.END, null) { Text(text = xName + formatChartValue(frame.xHigh), style = CHART_TEXT, color = muted, modifier = Modifier.nodeTag("$nodeId/axis/x/last")) }
+    PlanPlaced(frame.left, frame.bottom + gapPx * 2, PlanLabelAlign.START, null) { Text(text = xName + chartXText(plot, frame.xLow), style = CHART_TEXT, color = muted, modifier = Modifier.nodeTag("$nodeId/axis/x/first")) }
+    PlanPlaced(frame.right, frame.bottom + gapPx * 2, PlanLabelAlign.END, null) { Text(text = xName + chartXText(plot, frame.xHigh), style = CHART_TEXT, color = muted, modifier = Modifier.nodeTag("$nodeId/axis/x/last")) }
 }
 
 private fun argbOf(colour: Color): Long = colour.toArgb().toLong() and 0xFFFFFFFFL
@@ -289,10 +293,18 @@ private fun ChartReadoutLines(nodeId: String, plot: ChartPlot, readout: ChartRea
     val ink = LocalChartInks.current.ink
     val palette = LocalChartInks.current.palette
     Column(modifier = Modifier.padding(top = 6.dp).nodeTag("$nodeId/readout")) {
-        Text(text = listOfNotNull(xLabel, formatChartValue(readout.x)).joinToString(" "), style = READOUT_TEXT, color = ink, modifier = Modifier.nodeTag("$nodeId/readout/x"))
+        Text(text = listOfNotNull(xLabel, chartXText(plot, readout.x)).joinToString(" "), style = READOUT_TEXT, color = ink, modifier = Modifier.nodeTag("$nodeId/readout/x"))
         readout.entries.forEach { entry ->
             val series = plot.series.first { it.def.id == entry.id }
             Text(text = "${entry.label}: ${entry.text}", style = READOUT_TEXT, color = colourOf(plot, series, palette), modifier = Modifier.nodeTag("$nodeId/readout/${entry.id}"))
         }
+    }
+}
+
+/** The room the readout takes when shown, held empty while nothing is hovered, so a chart that fills its slot keeps one height. */
+@Composable
+private fun ReservedReadoutLines(plot: ChartPlot) {
+    Column(modifier = Modifier.padding(top = 6.dp)) {
+        repeat(plot.series.size + 1) { Text(text = " ", style = READOUT_TEXT) }
     }
 }

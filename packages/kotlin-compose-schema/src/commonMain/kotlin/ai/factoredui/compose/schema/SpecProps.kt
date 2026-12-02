@@ -1,6 +1,7 @@
 package ai.factoredui.compose.schema
 
 import ai.factoredui.compose.format.MISSING_FIGURE
+import ai.factoredui.compose.format.compactDollarsText
 import ai.factoredui.compose.format.dollarsText
 import ai.factoredui.compose.format.feetInches
 import ai.factoredui.compose.format.percentText
@@ -84,7 +85,7 @@ fun Map<String, SpecValue>.asTextProps(): TextProps = TextProps(
     missingText = string("missing"),
 )
 
-enum class TextFormat(val wire: String) { USD("usd"), FEET_INCHES("feet_inches"), PERCENT("percent"), POUNDS("pounds") }
+enum class TextFormat(val wire: String) { USD("usd"), USD_COMPACT("usd_compact"), FEET_INCHES("feet_inches"), PERCENT("percent"), POUNDS("pounds") }
 
 fun textFormatOf(raw: Any?): TextFormat? = TextFormat.entries.firstOrNull { it.wire == raw }
 
@@ -121,6 +122,7 @@ fun formattedFigure(value: Any?, format: TextFormat, missingText: String? = null
     val figure = figureOf(value) ?: return notANumberNotice(value, format)
     return when (format) {
         TextFormat.USD -> dollarsText(figure)
+        TextFormat.USD_COMPACT -> compactDollarsText(figure)
         TextFormat.FEET_INCHES -> feetInches(figure)
         TextFormat.PERCENT -> percentText(figure)
         TextFormat.POUNDS -> poundsText(figure)
