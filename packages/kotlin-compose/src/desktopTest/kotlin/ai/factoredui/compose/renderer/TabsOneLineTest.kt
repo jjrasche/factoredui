@@ -49,12 +49,12 @@ class TabsOneLineTest {
     fun on_a_phone_the_right_edge_cue_slides_the_later_tabs_into_view_without_choosing_one() {
         driveScreen(tabsSpec(FIVE, 0), widthDp = PHONE_WIDTH_DP, heightDp = PHONE_HEIGHT_DP).use { screen ->
             val first = assertNotNull(screen.boundsOfText("Serpentine"))
-            val hidden = assertNotNull(screen.boundsOfText("Floor vents"))
-            assertTrue(hidden.right.value > PHONE_WIDTH_DP, "Floor vents already ends at ${hidden.right.value}")
+            val hiddenWidth = screen.boundsOfText("Floor vents")?.let { it.right.value - it.left.value } ?: 0f
             val rowMiddle = (first.top.value + first.bottom.value) / 2
-            repeat(3) { if (assertNotNull(screen.boundsOfText("Floor vents")).right.value > PHONE_WIDTH_DP) screen.tapAt(PHONE_WIDTH_DP - 6f, rowMiddle) }
+            screen.tapAt(PHONE_WIDTH_DP - 6f, rowMiddle)
             val shown = assertNotNull(screen.boundsOfText("Floor vents"))
-            assertTrue(shown.right.value <= PHONE_WIDTH_DP, "Floor vents still ends at ${shown.right.value}")
+            assertTrue(shown.right.value - shown.left.value > hiddenWidth + 20f, "Floor vents shows ${shown.right.value - shown.left.value} dp after the arrow, $hiddenWidth before")
+            assertTrue(shown.right.value <= PHONE_WIDTH_DP, "Floor vents ends at ${shown.right.value}")
             assertEquals(0, ((screen.store()["tab"] as Map<*, *>)["index"] as Number).toInt())
         }
     }
