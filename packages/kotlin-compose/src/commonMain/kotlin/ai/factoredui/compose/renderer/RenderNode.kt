@@ -192,6 +192,9 @@ fun RenderNode(node: SpecNode, context: RenderContext) {
     LaunchedEffect(node.id) {
         context.observability.onRender(node.id)
     }
+    LaunchedEffect(path) {
+        ai.factoredui.compose.schema.actionRefOf(node.props[ON_LOAD_PROP])?.let { context.dispatch(node.id, it) }
+    }
 
     val resolvedProps = remember(node.props, liveData) {
         PropReads.watchResolved(node.id, BindingResolver.resolveProps(node.props, liveData))
@@ -215,6 +218,8 @@ fun RenderNode(node: SpecNode, context: RenderContext) {
         }
     }
 }
+
+private const val ON_LOAD_PROP = "on_load"
 
 private fun typeWireOf(node: SpecNode): String = node.type.name.lowercase()
 

@@ -8,8 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +42,6 @@ internal enum class ChevronPoint { LEFT, RIGHT, DOWN }
 private const val CHEVRON_DP = 12
 private const val CHEVRON_STROKE_DP = 2
 private const val CUE_WIDTH_DP = 40
-private const val TAB_HEIGHT_DP = 48
 private const val INDICATOR_DP = 3
 private const val CUE_STEP_SHARE = 0.8f
 
@@ -64,7 +64,6 @@ internal fun Chevron(point: ChevronPoint, colour: Color, modifier: Modifier = Mo
 @Composable
 internal fun SlidingTabRow(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
     val spans = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
     val indicator = MaterialTheme.colorScheme.primary
     val selectedSpan = spans[selected]
@@ -88,10 +87,18 @@ internal fun SlidingTabRow(labels: List<String>, selected: Int, onSelect: (Int) 
                     )
                 }
             }
-            if (scroll.canScrollBackward) ScrollCue(ChevronPoint.LEFT) { scope.launch { scroll.scrollBy(-scroll.viewportSize * CUE_STEP_SHARE) } }
-            if (scroll.canScrollForward) ScrollCue(ChevronPoint.RIGHT) { scope.launch { scroll.scrollBy(scroll.viewportSize * CUE_STEP_SHARE) } }
+            SideScrollCues(scroll)
         }
         HorizontalDivider()
+    }
+}
+
+@Composable
+internal fun BoxScope.SideScrollCues(scroll: ScrollState) {
+    val scope = rememberCoroutineScope()
+    Box(modifier = Modifier.matchParentSize()) {
+        if (scroll.canScrollBackward) ScrollCue(ChevronPoint.LEFT) { scope.launch { scroll.scrollBy(-scroll.viewportSize * CUE_STEP_SHARE) } }
+        if (scroll.canScrollForward) ScrollCue(ChevronPoint.RIGHT) { scope.launch { scroll.scrollBy(scroll.viewportSize * CUE_STEP_SHARE) } }
     }
 }
 
@@ -105,7 +112,7 @@ private fun BoxScope.ScrollCue(point: ChevronPoint, onTap: () -> Unit) {
         modifier = Modifier
             .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
             .width(CUE_WIDTH_DP.dp)
-            .height(TAB_HEIGHT_DP.dp)
+            .fillMaxHeight()
             .background(Brush.horizontalGradient(if (isLeft) listOf(ground, ground, clear) else listOf(clear, ground, ground)))
             .clickable(onClick = onTap),
     ) {

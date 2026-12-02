@@ -228,8 +228,8 @@ internal fun RenderTable(node: SpecNode, resolvedProps: Map<String, Any?>, conte
             if (!isShowingEmpty) emptyBounds = null
         }
         val overflows = slots.totalDp?.let { it > maxWidth.value + CELL_SLACK_DP } == true
-        val sideways = if (overflows) Modifier.horizontalScroll(rememberScrollState()) else Modifier
-        Column(modifier = sideways) {
+        val sideScroll = rememberScrollState()
+        Column(modifier = if (overflows) Modifier.horizontalScroll(sideScroll) else Modifier) {
             title?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp)) }
             layout.notice?.let { TableNotice(it) }
             CompositionLocalProvider(LocalPathPrefix provides "$path/") { RenderNode(node = header, context = context) }
@@ -241,5 +241,6 @@ internal fun RenderTable(node: SpecNode, resolvedProps: Map<String, Any?>, conte
                 else -> rows.forEachIndexed { index, row -> TableRow(path, row, drawnRows[index], context) }
             }
         }
+        if (overflows) SideScrollCues(sideScroll)
     }
 }
