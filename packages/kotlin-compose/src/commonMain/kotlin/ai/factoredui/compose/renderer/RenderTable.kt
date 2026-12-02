@@ -142,7 +142,7 @@ private fun cellValueOf(row: Map<String, Any?>, column: ShownColumn): Any? = (ro
 private fun unbrokenPiecesOf(row: Map<String, Any?>, column: ShownColumn): List<String> {
     val value = cellValueOf(row, column)
     val shown = displayedText(value, column.format, column.missing)
-    return if (column.format == null && value is String) wrappingWordsOf(shown) else listOf(shown)
+    return if (value is Number) listOf(shown) else wrappingWordsOf(shown)
 }
 
 @Composable
