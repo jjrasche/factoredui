@@ -28,10 +28,20 @@ fun canDrawExactly(value: Double, fractionDigits: Int): Boolean = abs(value) * 1
 
 fun groupedFigureText(value: Double, fractionDigits: Int): String = localeNumber(value, fractionDigits)
 
+private fun signedDollars(figure: Double, fractionDigits: Int): String {
+    val digits = localeNumber(figure, fractionDigits)
+    return if (digits.startsWith("-")) "-$" + digits.drop(1) else "$" + digits
+}
+
 fun dollarsText(dollars: Double?): String {
     val figure = dollars.finiteOrNull() ?: return MISSING_FIGURE
     val hasCents = roundHalfUp(figure * 100) % 100 != 0L
-    return "$" + localeNumber(figure, if (hasCents) 2 else 0)
+    return signedDollars(figure, if (hasCents) 2 else 0)
+}
+
+fun wholeDollarsText(dollars: Double?): String {
+    val figure = dollars.finiteOrNull() ?: return MISSING_FIGURE
+    return signedDollars(figure, 0)
 }
 
 fun poundsText(kilograms: Double?): String {

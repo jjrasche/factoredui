@@ -579,7 +579,7 @@ private fun RenderChunkedGrid(
             Row(horizontalArrangement = Arrangement.spacedBy(props.gap.dp)) {
                 rowItems.forEach { child ->
                     Box(modifier = Modifier.weight(1f)) {
-                        RenderNode(node = child, context = context)
+                        CompositionLocalProvider(LocalFlexAxis provides FlexAxis.HORIZONTAL) { RenderNode(node = child, context = context) }
                     }
                 }
                 // Pad the trailing row so cells stay column-aligned.
@@ -605,7 +605,7 @@ private fun RenderLazyGrid(
     ) {
         node.children.forEach { child ->
             item(key = child.id) {
-                RenderNode(node = child, context = context)
+                CompositionLocalProvider(LocalFlexAxis provides FlexAxis.HORIZONTAL) { RenderNode(node = child, context = context) }
             }
         }
     }

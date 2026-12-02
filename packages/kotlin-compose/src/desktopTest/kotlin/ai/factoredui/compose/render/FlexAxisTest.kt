@@ -32,7 +32,29 @@ private val PAGE_WITH_FLEX_COLUMN = Json.decodeFromString(
     """,
 )
 
+private val gridCells = (1..6).joinToString(",") { """{ "id": "cell$it", "type": "column", "props": { "flex": 1 }, "children": [ { "id": "cell$it.text", "type": "text", "props": { "value": "cell $it" } } ] }""" }
+
+private val PAGE_WITH_GRID_OF_FLEX_COLUMNS = Json.decodeFromString(
+    Spec.serializer(),
+    """
+    { "spec_version": 1, "renderer_min": 1, "root": { "id": "page", "type": "column", "props": {}, "children": [
+      { "id": "grid", "type": "grid", "props": { "columns": 3, "gap": 8 }, "children": [ $gridCells ] },
+      { "id": "after", "type": "text", "props": { "value": "after the grid" } } ] } }
+    """,
+)
+
 class FlexAxisTest {
+    @Test
+    fun a_grid_of_columns_with_flex_shows_every_row_each_only_as_tall_as_its_content() {
+        driveScreen(PAGE_WITH_GRID_OF_FLEX_COLUMNS, emptyMap(), widthDp = WIDTH_DP, heightDp = HEIGHT_DP).use { screen ->
+            val secondRow = assertNotNull(screen.boundsOf("cell4"))
+            val after = assertNotNull(screen.boundsOf("after"))
+            assertTrue(secondRow.top.value < SHORT_DP, "the second grid row starts at ${secondRow.top.value} dp")
+            assertTrue(secondRow.bottom.value - secondRow.top.value > 0f, "the second grid row is ${secondRow.bottom.value - secondRow.top.value} dp tall")
+            assertTrue(after.top.value < SHORT_DP * 2, "the text after the grid starts at ${after.top.value} dp")
+        }
+    }
+
     @Test
     fun a_column_with_flex_in_a_row_shares_the_width_and_is_only_as_tall_as_its_content() {
         driveScreen(pageWithRowOf("column"), emptyMap(), widthDp = WIDTH_DP, heightDp = HEIGHT_DP).use { screen ->

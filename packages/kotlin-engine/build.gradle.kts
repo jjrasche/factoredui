@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "ai.factoredui"
-version = "0.24.0"
+version = "0.24.1"
 
 kotlin {
     jvm()
