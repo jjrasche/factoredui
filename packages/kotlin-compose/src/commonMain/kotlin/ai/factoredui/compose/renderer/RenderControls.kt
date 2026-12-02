@@ -7,14 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -151,20 +153,27 @@ internal fun RenderSelect(
         notices = listOfNotNull(droppedNotice)
     }
 
+    var anchorWidthPx by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .onSizeChanged { anchorWidthPx = it.width }
                 .nodeTag(node.id),
         ) {
             OutlinedButton(
                 onClick = { expanded = true },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(currentLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) {
+                Text(currentLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Chevron(ChevronPoint.DOWN, LocalContentColor.current)
+            }
 
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
+                modifier = if (anchorWidthPx > 0) Modifier.width(with(density) { anchorWidthPx.toDp() }) else Modifier,
             ) {
                 props.options.forEach { option ->
                     RecordMenuItemLifetime(option.key)
@@ -202,15 +211,10 @@ internal fun RenderTabs(
 
     if (props.items.isEmpty()) return
 
+    val choose = { index: Int -> if (writePath != null) context.setBinding(writePath, index) }
     val tabs: @Composable () -> Unit = {
         props.items.forEachIndexed { index, label ->
-            Tab(
-                selected = index == selected,
-                onClick = {
-                    if (writePath != null) context.setBinding(writePath, index)
-                },
-                text = { Text(label, maxLines = 1, softWrap = false) },
-            )
+            Tab(selected = index == selected, onClick = { choose(index) }, text = { Text(label, maxLines = 1, softWrap = false) })
         }
     }
     val measurer = rememberTextMeasurer()
@@ -222,7 +226,7 @@ internal fun RenderTabs(
             val eachTabPx = constraints.maxWidth / props.items.size
             val isRoomForEveryLabel = widestLabelPx + with(density) { (2 * TAB_LABEL_PADDING_DP).dp.toPx() } <= eachTabPx
             if (isRoomForEveryLabel) TabRow(selectedTabIndex = selected, tabs = tabs)
-            else ScrollableTabRow(selectedTabIndex = selected, edgePadding = 0.dp, tabs = tabs)
+            else SlidingTabRow(props.items, selected, choose)
         }
         // Convention: one child per tab item. Mismatches render nothing.
         node.children.getOrNull(selected)?.let { child ->

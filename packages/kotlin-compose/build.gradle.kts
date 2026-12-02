@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "ai.factoredui"
-version = (findProperty("factoredUiVersion") as String?) ?: "0.24.1"
+version = (findProperty("factoredUiVersion") as String?) ?: "0.24.2"
 
 kotlin {
     androidTarget {
