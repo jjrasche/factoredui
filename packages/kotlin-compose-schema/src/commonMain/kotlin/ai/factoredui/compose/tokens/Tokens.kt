@@ -23,8 +23,8 @@ private fun px(value: Int) = DimensionValue(value.toDouble())
 private fun type(size: Int, line: Double, weight: Int, family: String = "sans-serif") = TypographyValue(family, size.toDouble(), weight, 0.0, line)
 
 private val SERIES = mapOf(
-    "dark" to listOf(0x56B4E9L, 0xE69F00L, 0x2FCB9AL, 0xF0E442L, 0xCC79A7L, 0x8E9BFFL, 0xFF8A4CL, 0xB8C0CCL),
-    "light" to listOf(0x0072B2L, 0xD55E00L, 0x007A5AL, 0x8A7B00L, 0xAA4499L, 0x4B3FBFL, 0x0B7285L, 0x4D5560L),
+    "dark" to listOf(0x56B4E9L, 0xE69F00L, 0x2FCB9AL, 0xF0E442L, 0xCC79A7L, 0x8E9BFFL, 0xC838F0L, 0xB8C0CCL),
+    "light" to listOf(0x0072B2L, 0xD55E00L, 0x007A5AL, 0x8A7B00L, 0xAA4499L, 0x4B3FBFL, 0x880038L, 0x4D5560L),
 )
 
 private fun colours(mode: String): Map<String, TokenValue> {

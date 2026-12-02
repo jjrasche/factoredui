@@ -1,6 +1,8 @@
 package ai.factoredui.compose.render
 
+import ai.factoredui.compose.crawl.renderScreen
 import ai.factoredui.compose.renderer.RenderContext
+import ai.factoredui.compose.renderer.SpecTheme
 import ai.factoredui.compose.schema.Spec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -11,7 +13,10 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import androidx.compose.ui.graphics.toArgb
 import java.awt.Point
+import java.io.ByteArrayInputStream
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -61,7 +66,38 @@ private fun JsonObject.seriesNamed(id: String) = getValue("chart").jsonObject.ge
 
 private fun JsonObject.pointsOf(id: String) = seriesNamed(id).getValue("runs").jsonArray.flatMap { run -> run.jsonArray.map { point -> point.jsonArray.map { it.jsonPrimitive.double } } }
 
+private fun zeroAreasThenOneFilled(zeroAreas: Int): ByteArray {
+    val zeros = (1..zeroAreas).map { """{"id":"z$it","path":"zero","kind":"area"}""" }
+    val series = (zeros + """{"id":"filled","path":"ten","kind":"area"}""").joinToString(",")
+    val rows = (0..9).map { mapOf("t" to it, "zero" to 0.0, "ten" to 10.0) }
+    val root = """{"id":"chart","type":"chart","props":{"rows":"{rows}","x":"t","series":[$series]}}"""
+    return renderScreen(specOf(root), mapOf("rows" to rows), 600, 700, theme = SpecTheme.LIGHT).png
+}
+
+private fun largestFillPixels(png: ByteArray): Int {
+    val image = ImageIO.read(ByteArrayInputStream(png))
+    val counts = (0 until image.height).flatMap { y -> (0 until image.width).map { x -> image.getRGB(x, y) } }.groupingBy { it }.eachCount()
+    return counts.filterKeys { it != SpecTheme.LIGHT.ground.toArgb() }.values.max()
+}
+
 class ChartRenderTest {
+    @Test
+    fun the_ninth_series_repeats_the_first_colour_in_another_pattern_and_a_named_colour_is_never_patterned() {
+        val series = (1..10).joinToString(",") { """{"id":"s$it","path":"stocks.water_temperature_f","kind":"area"${if (it == 10) ""","color":"#123456"""" else ""}}""" }
+        val node = chartAfter("""{"id":"chart","type":"chart","props":{"rows":"{season.steps}","x":"t","series":[$series]}}""")
+        val looks = (1..9).map { node.seriesNamed("s$it").let { drawn -> drawn.getValue("color").jsonPrimitive.content to drawn.getValue("palette_round").jsonPrimitive.int } }
+        assertEquals(9, looks.toSet().size, looks.toString())
+        assertEquals(looks.first().first to 1, looks.last())
+        assertEquals(0, node.seriesNamed("s10").getValue("palette_round").jsonPrimitive.int)
+    }
+
+    @Test
+    fun a_ninth_area_is_drawn_striped_where_the_first_is_one_flat_colour() {
+        val flat = largestFillPixels(zeroAreasThenOneFilled(zeroAreas = 0))
+        val striped = largestFillPixels(zeroAreasThenOneFilled(zeroAreas = 8))
+        assertTrue(striped < flat * 0.7, "flat $flat, striped $striped")
+    }
+
     @Test
     fun the_plotted_values_read_back_are_the_rows_values_at_the_rows_x() {
         val node = chartAfter(TEMPERATURES)

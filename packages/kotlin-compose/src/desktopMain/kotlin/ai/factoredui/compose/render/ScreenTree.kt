@@ -169,6 +169,7 @@ private fun chartSeriesJson(series: ChartSeriesRecord): JsonObject = buildJsonOb
     put("kind", series.kind)
     put("axis", series.axis)
     put("color", hexOf(series.colour))
+    put("palette_round", series.paletteRound)
     put("runs", JsonArray(series.runs.map { run -> JsonArray(run.map { point -> JsonArray(point.map(::JsonPrimitive)) }) }))
 }
 

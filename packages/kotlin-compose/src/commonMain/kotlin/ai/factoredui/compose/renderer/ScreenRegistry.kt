@@ -70,7 +70,7 @@ data class SceneRecord(
 data class ChartAxisRecord(val side: String, val unit: String?, val label: String?, val low: Double, val high: Double, val ticks: List<Double>)
 
 /** A series' runs of [x, value, from, to]: a line has from and to equal to value, an area the band it fills. */
-data class ChartSeriesRecord(val id: String, val label: String, val kind: String, val axis: String, val colour: Long, val runs: List<List<List<Double>>>)
+data class ChartSeriesRecord(val id: String, val label: String, val kind: String, val axis: String, val colour: Long, val paletteRound: Int, val runs: List<List<List<Double>>>)
 
 data class ChartHoverRecord(val x: Double, val values: List<Pair<String, String>>)
 

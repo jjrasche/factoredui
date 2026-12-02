@@ -45,8 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,6 +74,10 @@ private const val AREA_FILL_ALPHA = 0.35f
 private const val GRID_ALPHA = 0.18f
 private const val HOVER_DOT_DP = 3.5f
 private const val LEGEND_SWATCH_DP = 12f
+private const val STRIPE_DP = 6f
+private const val DASH_DP = 4f
+private const val DASH_GAP_DP = 3f
+private const val STRIPE_GAP_ALPHA = 0.3f
 private const val LABEL_GAP_DP = 6f
 private const val TICK_LABEL_GAP_DP = 44f
 private val CHART_TEXT = TextStyle(fontSize = 11.sp, lineHeight = 13.sp)
@@ -82,6 +90,19 @@ private val LocalChartInks = compositionLocalOf { ChartInks(Color.Black, Color.G
 
 private fun colourOf(plot: ChartPlot, series: PlottedSeries, palette: List<Color>): Color =
     planColour(series.def.colour) ?: palette[plot.series.indexOf(series) % palette.size]
+
+private fun paletteRoundOf(plot: ChartPlot, series: PlottedSeries, palette: List<Color>): Int =
+    if (planColour(series.def.colour) != null) 0 else plot.series.indexOf(series) / palette.size
+
+private fun DrawScope.areaBrush(colour: Color, paletteRound: Int): Brush {
+    if (paletteRound == 0) return SolidColor(colour)
+    val gap = colour.copy(alpha = colour.alpha * STRIPE_GAP_ALPHA)
+    val pitch = (STRIPE_DP * paletteRound).dp.toPx()
+    return Brush.linearGradient(0f to colour, 0.5f to colour, 0.5f to gap, 1f to gap, start = Offset.Zero, end = Offset(pitch, pitch), tileMode = TileMode.Repeated)
+}
+
+private fun DrawScope.lineDash(paletteRound: Int): PathEffect? =
+    if (paletteRound == 0) null else PathEffect.dashPathEffect(floatArrayOf((DASH_DP * paletteRound).dp.toPx(), DASH_GAP_DP.dp.toPx()))
 
 /** Where the plotted area sits in the chart's own pixels, and what data range it spans. */
 private class ChartFrame(val left: Float, val top: Float, val right: Float, val bottom: Float, val xLow: Double, val xHigh: Double, val ranges: Map<ChartSide, ChartRange>) {
@@ -143,8 +164,9 @@ private fun ChartLegend(nodeId: String, plot: ChartPlot) {
             val series = plot.series.first { it.def.id == entry.seriesIds.first() }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val colour = colourOf(plot, series, palette)
+                val paletteRound = paletteRoundOf(plot, series, palette)
                 Canvas(modifier = Modifier.size(LEGEND_SWATCH_DP.dp)) {
-                    if (series.def.kind == ChartSeriesKind.AREA) drawRect(colour.copy(alpha = AREA_FILL_ALPHA * 2)) else drawLine(colour, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = SERIES_LINE_DP.dp.toPx())
+                    if (series.def.kind == ChartSeriesKind.AREA) drawRect(areaBrush(colour.copy(alpha = AREA_FILL_ALPHA * 2), paletteRound)) else drawLine(colour, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = SERIES_LINE_DP.dp.toPx(), pathEffect = lineDash(paletteRound))
                 }
                 Text(text = entry.label, style = READOUT_TEXT, color = ink, modifier = Modifier.nodeTag("$nodeId/legend/$index"))
             }
@@ -187,8 +209,8 @@ private fun ChartDrawing(nodeId: String, plot: ChartPlot, readout: ChartReadout?
 private fun DrawScope.drawChart(plot: ChartPlot, frame: ChartFrame, readout: ChartReadout?, ink: Color, palette: List<Color>) {
     drawGrid(frame, ink)
     chartXTicks(plot).forEach { tick -> frame.xOf(tick.x).let { x -> drawLine(ink.copy(alpha = GRID_ALPHA), Offset(x, frame.top), Offset(x, frame.bottom), strokeWidth = 1.dp.toPx()) } }
-    plot.series.filter { it.def.kind == ChartSeriesKind.AREA }.forEach { drawArea(it, frame, colourOf(plot, it, palette)) }
-    plot.series.filter { it.def.kind == ChartSeriesKind.LINE }.forEach { drawLineSeries(it, frame, colourOf(plot, it, palette)) }
+    plot.series.filter { it.def.kind == ChartSeriesKind.AREA }.forEach { drawArea(it, frame, colourOf(plot, it, palette), paletteRoundOf(plot, it, palette)) }
+    plot.series.filter { it.def.kind == ChartSeriesKind.LINE }.forEach { drawLineSeries(it, frame, colourOf(plot, it, palette), paletteRoundOf(plot, it, palette)) }
     readout?.let { drawHover(plot, frame, it, ink, palette) }
 }
 
@@ -202,7 +224,7 @@ private fun DrawScope.drawGrid(frame: ChartFrame, ink: Color) {
     }
 }
 
-private fun DrawScope.drawArea(series: PlottedSeries, frame: ChartFrame, colour: Color) {
+private fun DrawScope.drawArea(series: PlottedSeries, frame: ChartFrame, colour: Color, paletteRound: Int) {
     series.runs.flatMap { chartAreaPieces(it) }.filter { it.size > 1 }.forEach { piece ->
         val outline = Path().apply {
             moveTo(frame.xOf(piece.first().x), frame.yOf(series.def.side, piece.first().to))
@@ -210,19 +232,19 @@ private fun DrawScope.drawArea(series: PlottedSeries, frame: ChartFrame, colour:
             piece.reversed().forEach { lineTo(frame.xOf(it.x), frame.yOf(series.def.side, it.from)) }
             close()
         }
-        drawPath(outline, colour.copy(alpha = AREA_FILL_ALPHA), style = Fill)
+        drawPath(outline, areaBrush(colour.copy(alpha = AREA_FILL_ALPHA), paletteRound), style = Fill)
         drawPath(outline, colour, style = Stroke(width = 1.dp.toPx()))
     }
 }
 
-private fun DrawScope.drawLineSeries(series: PlottedSeries, frame: ChartFrame, colour: Color) {
+private fun DrawScope.drawLineSeries(series: PlottedSeries, frame: ChartFrame, colour: Color, paletteRound: Int) {
     series.runs.forEach { run ->
         if (run.size == 1) return@forEach drawCircle(colour, radius = SERIES_LINE_DP.dp.toPx() * 1.5f, center = Offset(frame.xOf(run[0].x), frame.yOf(series.def.side, run[0].value)))
         val path = Path().apply {
             moveTo(frame.xOf(run.first().x), frame.yOf(series.def.side, run.first().value))
             run.drop(1).forEach { lineTo(frame.xOf(it.x), frame.yOf(series.def.side, it.value)) }
         }
-        drawPath(path, colour, style = Stroke(width = SERIES_LINE_DP.dp.toPx()))
+        drawPath(path, colour, style = Stroke(width = SERIES_LINE_DP.dp.toPx(), pathEffect = lineDash(paletteRound)))
     }
 }
 
@@ -276,7 +298,7 @@ private fun axisRecordOf(plot: ChartPlot, side: ChartSide): ChartAxisRecord? =
     chartRange(plot, side)?.let { ChartAxisRecord(side.wire, plot.axes[side]?.unit, plot.axes[side]?.label, it.low, it.high, it.ticks) }
 
 private fun seriesRecordOf(plot: ChartPlot, series: PlottedSeries, palette: List<Color>): ChartSeriesRecord =
-    ChartSeriesRecord(series.def.id, series.def.label, series.def.kind.wire, series.def.side.wire, argbOf(colourOf(plot, series, palette)), series.runs.map { run -> run.map { listOf(it.x, it.value, it.from, it.to) } })
+    ChartSeriesRecord(series.def.id, series.def.label, series.def.kind.wire, series.def.side.wire, argbOf(colourOf(plot, series, palette)), paletteRoundOf(plot, series, palette), series.runs.map { run -> run.map { listOf(it.x, it.value, it.from, it.to) } })
 
 internal fun chartRecordOf(plot: ChartPlot, readout: ChartReadout?, palette: List<Color>): ChartRecord {
     val xRange = chartXRange(plot)
