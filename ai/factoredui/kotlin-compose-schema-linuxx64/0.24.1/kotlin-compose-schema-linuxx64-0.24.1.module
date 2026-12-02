@@ -1,0 +1,86 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../kotlin-compose-schema/0.24.1/kotlin-compose-schema-0.24.1.module",
+    "group": "ai.factoredui",
+    "module": "kotlin-compose-schema",
+    "version": "0.24.1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14"
+    }
+  },
+  "variants": [
+    {
+      "name": "linuxX64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "linux_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.7.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "kotlin-compose-schema-linuxX64Main-0.24.1.klib",
+          "url": "kotlin-compose-schema-linuxx64-0.24.1.klib",
+          "size": 996755,
+          "sha512": "1caf7d44592cba7863578ede1564a333a679864f7665084ddb92bd823698967de536748f95b102828ec9f4c604897811502cffdd3988d2207c3a09383a966903",
+          "sha256": "8730f8798b15c243b3ae6affc251575931b5c03f3c6d81c927f3884ac0166306",
+          "sha1": "10d11c0e46c7dfd7a580c76b06b91dff8955bbf3",
+          "md5": "7caee61a49c8480d7d241e403d19c075"
+        }
+      ]
+    },
+    {
+      "name": "linuxX64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "linux_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "files": [
+        {
+          "name": "kotlin-compose-schema-linuxx64-0.24.1-sources.jar",
+          "url": "kotlin-compose-schema-linuxx64-0.24.1-sources.jar",
+          "size": 115027,
+          "sha512": "b16429ca0777c65624991a37e1e6bbc997cc16a7b809ff275503cb10149746cf380f71f57bb6e04923e1c2df0ecf1aeb8ffd3f166030b21cdd1eddd9d5a4e071",
+          "sha256": "99d91466c407dd53360a45437882ccc711ea3415b600d8e35868753abfc83ec4",
+          "sha1": "3f67b400786e01f5edc9d3f3d4e71f13d2ca5cfe",
+          "md5": "670b4b98a924756a6845c66539ec35ca"
+        }
+      ]
+    }
+  ]
+}

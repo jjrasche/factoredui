@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Where the app's spec (GET <base>/spec) and actions (POST <base>/action) live. Empty: beside this page. -->
+    <meta name="factoredui-base" content="">
+    <title>App</title>
+    <style>
+        :root { color-scheme: light dark; }
+        html, body { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden; background: Canvas; }
+        body { height: 100dvh; font-family: sans-serif; }
+        #loading-status { padding: 16px; font-size: 16px; line-height: 1.4; color: CanvasText; }
+    </style>
+</head>
+<body>
+    <div id="loading-status">Loading the page. It needs a browser with WebAssembly GC: Chrome or Edge 119, Firefox 120 or Safari 18.2, or newer.</div>
+    <noscript><p style="padding: 16px">This page needs JavaScript.</p></noscript>
+    <script>
+        (function () {
+            var status = document.getElementById("loading-status");
+            var gcModule = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0]);
+            if (!(typeof WebAssembly === "object" && WebAssembly.validate(gcModule))) {
+                status.textContent = "This browser cannot run the page: it lacks WebAssembly GC. Use Chrome or Edge 119, Firefox 120 or Safari 18.2, or newer.";
+                return;
+            }
+            new MutationObserver(function (changes, observer) {
+                if (document.querySelector("canvas")) { status.remove(); observer.disconnect(); }
+            }).observe(document.body, { childList: true, subtree: true });
+            var script = document.createElement("script");
+            script.src = "app.js";
+            script.onerror = function () { status.textContent = "The application script did not load. Reload the page."; };
+            document.body.appendChild(script);
+        })();
+    </script>
+</body>
+</html>
